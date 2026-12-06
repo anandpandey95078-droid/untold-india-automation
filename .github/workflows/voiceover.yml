@@ -1,0 +1,146 @@
+
+name: Untold India Voiceover
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate-voiceovers:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate 12 Hindi Voiceovers
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import json
+          import base64
+          import urllib.request
+          import urllib.error
+
+          if not os.path.exists("final_script.md"):
+              raise FileNotFoundError(
+                  "final_script.md not found in repository root."
+              )
+
+          with open("final_script.md", encoding="utf-8") as f:
+              script = f.read()
+
+          pattern = (
+              r"(?ms)^###\s+\*\*Scene\s+(\d+)[^*\n]*\*\*\s*"
+              r"(.*?)(?=^###\s+\*\*Scene\s+\d+|\Z)"
+          )
+
+          scenes = re.findall(pattern, script)
+
+          if len(scenes) != 12:
+              raise RuntimeError(
+                  f"Expected 12 scenes, found {len(scenes)}. "
+                  "Please check final_script.md headings."
+              )
+
+          api_key = os.environ["GEMINI_API_KEY"]
+          os.makedirs("voiceovers", exist_ok=True)
+
+          url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+
+          for number, scene in scenes:
+              match = re.search(
+                  r"\*\*Voice-over:\*\*\s*(.*?)"
+                  r"(?=\*\*Visual Prompt:\*\*|\Z)",
+                  scene,
+                  re.S
+              )
+
+              if not match:
+                  raise RuntimeError(
+                      f"Voice-over missing in Scene {number}"
+                  )
+
+              narration = match.group(1).strip()
+
+              payload = {
+                  "model": "gemini-3.8-flash-tts",
+                  "input": [{
+                      "type": "user_input",
+                      "content": [{
+                          "type": "text",
+                          "text": narration,
+                          "annotations": [{
+                              "type": "speech_metadata",
+                              "style": (
+                                  "Natural, clear Hindi narration for an "
+                                  "Indian history documentary. Warm, "
+                                  "confident voice, medium pace, clear "
+                                  "pronunciation. Speak exactly the "
+                                  "provided text without adding words."
+                              )
+                          }]
+                      }]
+                  }],
+                  "response_format": {"type": "audio"},
+                  "generation_config": {
+                      "speech_config": [{"voice": "Kore"}]
+                  }
+              }
+
+              request = urllib.request.Request(
+                  url,
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={
+                      "Content-Type": "application/json",
+                      "x-goog-api-key": api_key
+                  },
+                  method="POST"
+              )
+
+              try:
+                  with urllib.request.urlopen(
+                      request, timeout=240
+                  ) as response:
+                      result = json.loads(
+                          response.read().decode("utf-8")
+                      )
+              except urllib.error.HTTPError as error:
+                  print("Gemini API error:", error.code)
+                  print(error.read().decode("utf-8"))
+                  raise
+
+              audio_data = None
+
+              for step in result.get("steps", []):
+                  if step.get("type") == "model_output":
+                      for item in step.get("content", []):
+                          if item.get("type") == "audio":
+                              audio_data = item.get("data")
+
+              if not audio_data:
+                  raise RuntimeError(
+                      f"No audio returned for Scene {number}"
+                  )
+
+              audio_bytes = base64.b64decode(audio_data)
+
+              filename = f"voiceovers/scene_{int(number):02d}.wav"
+
+              with open(filename, "wb") as f:
+                  f.write(audio_bytes)
+
+              print(f"Created: {filename}")
+
+          print("All 12 Hindi voiceovers generated!")
+          PY
+
+      - name: Upload Voiceover Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: untold-india-voiceovers
+          path: voiceovers/*.wav
+          if-no-files-found: error
+          retention-days: 7
