@@ -1,4 +1,4 @@
- 
+
 name: Untold India Automation
 
 on:
@@ -17,8 +17,95 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check automation
+      - name: Generate Hindi Script with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ inputs.topic }}
         run: |
-          echo "Untold India Automation Started!"
-          echo "Topic: ${{ inputs.topic }}"
-          echo "GitHub Actions is working successfully."
+          python - <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.error
+
+          api_key = os.environ["GEMINI_API_KEY"]
+          topic = os.environ["TOPIC"]
+
+          prompt = f"""
+          तुम Untold India नाम के हिंदी तथ्य और इतिहास आधारित वीडियो चैनल के
+          अनुभवी स्क्रिप्ट लेखक हो।
+
+          वीडियो का विषय: {topic}
+
+          देवनागरी हिंदी में 12-scene की रोचक Reel Script बनाओ।
+
+          नियम:
+          1. शुरुआत में दमदार Hook हो।
+          2. कुल ठीक 12 Scenes हों।
+          3. हर Scene में Voice-over और Visual Prompt हो।
+          4. Voice-over सरल, स्वाभाविक हिंदी में हो।
+          5. हर Scene लगभग 5-8 सेकंड का हो।
+          6. अंत में दर्शकों से एक रोचक सवाल पूछो।
+          7. झूठे तथ्य, नकली तारीखें या मनगढ़ंत दावे मत जोड़ो।
+          8. जिस तथ्य की पुष्टि न हो, उसे स्पष्ट रूप से अपुष्ट बताओ।
+          9. जवाब Markdown में दो।
+
+          Format:
+          # वीडियो का शीर्षक
+          ## Scene 1
+          **Voice-over:** ...
+          **Visual Prompt:** ...
+          इसी तरह Scene 12 तक।
+          """
+
+          url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+
+          payload = {
+              "model": "gemini-3.8-flash",
+              "input": prompt
+          }
+
+          request = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": api_key
+              },
+              method="POST"
+          )
+
+          try:
+              with urllib.request.urlopen(request, timeout=180) as response:
+                  result = json.loads(response.read().decode("utf-8"))
+          except urllib.error.HTTPError as error:
+              print("Gemini API error:", error.code)
+              print(error.read().decode("utf-8"))
+              raise
+
+          script_parts = []
+
+          for step in result.get("steps", []):
+              if step.get("type") == "model_output":
+                  for item in step.get("content", []):
+                      if item.get("type") == "text":
+                          script_parts.append(item.get("text", ""))
+
+          script = "\n".join(script_parts).strip()
+
+          if not script:
+              raise RuntimeError("Gemini returned no script.")
+
+          with open("script.md", "w", encoding="utf-8") as file:
+              file.write(script)
+
+          print("Hindi script generated successfully!")
+          print("Saved as script.md")
+          PY
+
+      - name: Save Script as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: untold-india-hindi-script
+          path: script.md
+          retention-days: 7
