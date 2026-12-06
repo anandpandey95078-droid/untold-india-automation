@@ -25,33 +25,25 @@ jobs:
           import urllib.request
           import urllib.error
 
-          # Check script file
+          # Read saved script
           if not os.path.exists("final_script.md"):
-              raise FileNotFoundError(
-                  "final_script.md not found in repository root."
-              )
+              raise FileNotFoundError("final_script.md not found.")
 
           with open("final_script.md", encoding="utf-8") as f:
               script = f.read()
 
-          # Extract Voice-over sections, independent of Scene heading format
+          # Match plain or bold Voice-over labels
           pattern = (
-              r"\*\*Voice[- ]?over:\*\*\s*(.*?)"
-              r"(?=\*\*Visual Prompt:\*\*|\Z)"
+              r"(?im)^\s*\**\s*Voice[- ]?over\s*:\s*\**\s*(.*?)\s*$"
           )
 
-          voiceovers = re.findall(
-              pattern, script, flags=re.IGNORECASE | re.DOTALL
-          )
-
-          voiceovers = [v.strip() for v in voiceovers if v.strip()]
+          voiceovers = re.findall(pattern, script)
 
           print("Voice-over sections found:", len(voiceovers))
 
           if len(voiceovers) != 12:
               raise RuntimeError(
-                  f"Expected 12 voiceovers, found {len(voiceovers)}. "
-                  "Check Voice-over and Visual Prompt labels in final_script.md."
+                  f"Expected 12 voiceovers, found {len(voiceovers)}."
               )
 
           api_key = os.environ.get("GEMINI_API_KEY")
@@ -71,19 +63,14 @@ jobs:
               print(f"Generating Scene {index}...")
 
               payload = {
-                  "contents": [
-                      {
-                          "parts": [
-                              {
-                                  "text": narration
-                              }
-                          ]
-                      }
-                  ],
+                  "contents": [{
+                      "parts": [{
+                          "text": narration
+                      }]
+                  }],
                   "generationConfig": {
                       "responseModalities": ["AUDIO"],
                       "speechConfig": {
-                          "languageCode": "hi-IN",
                           "voiceConfig": {
                               "prebuiltVoiceConfig": {
                                   "voiceName": "Kore"
@@ -116,17 +103,11 @@ jobs:
                   print(error.read().decode("utf-8"))
                   raise
 
-              except urllib.error.URLError as error:
-                  print("Network error:", error.reason)
-                  raise
-
-              # Extract generated audio
               candidates = result.get("candidates", [])
 
               if not candidates:
                   raise RuntimeError(
-                      f"No candidates returned for Scene {index}: "
-                      f"{json.dumps(result, ensure_ascii=False)[:1500]}"
+                      f"No audio candidate for Scene {index}: {result}"
                   )
 
               parts = candidates[0].get("content", {}).get("parts", [])
@@ -146,33 +127,29 @@ jobs:
                   )
 
               audio_bytes = base64.b64decode(audio_part["data"])
-              mime_type = audio_part.get("mimeType", "audio/pcm")
+              mime_type = audio_part.get("mimeType", "")
 
               filename = f"voiceovers/scene_{index:02d}.wav"
 
-              # Preserve WAV if API already returned a WAV file
               if audio_bytes[:4] == b"RIFF":
                   with open(filename, "wb") as f:
                       f.write(audio_bytes)
-
               else:
-                  # Gemini TTS PCM output: wrap it in a WAV container
                   rate_match = re.search(r"rate=(\d+)", mime_type)
                   sample_rate = (
                       int(rate_match.group(1))
                       if rate_match else 24000
                   )
 
-                  with wave.open(filename, "wb") as wav_file:
-                      wav_file.setnchannels(1)
-                      wav_file.setsampwidth(2)
-                      wav_file.setframerate(sample_rate)
-                      wav_file.writeframes(audio_bytes)
+                  with wave.open(filename, "wb") as wav:
+                      wav.setnchannels(1)
+                      wav.setsampwidth(2)
+                      wav.setframerate(sample_rate)
+                      wav.writeframes(audio_bytes)
 
               print("Created:", filename)
 
-          print("SUCCESS: All 12 Hindi voiceovers generated.")
-
+          print("SUCCESS: All 12 voiceovers generated!")
           PY
 
       - name: Upload Voiceover Files
