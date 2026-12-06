@@ -4,6 +4,9 @@ name: Untold India Voiceover
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   generate-voiceovers:
     runs-on: ubuntu-latest
@@ -17,9 +20,8 @@ jobs:
         run: |
           echo "STEP 1: Workflow started"
           python --version
-          echo "STEP 2: Python is ready"
 
-      - name: Generate 12 Hindi Voiceovers
+      - name: Generate and Save Hindi Voiceovers
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -30,10 +32,11 @@ jobs:
           import time
           import base64
           import wave
+          import subprocess
           import urllib.request
           import urllib.error
 
-          print("STEP 3: Python script started", flush=True)
+          print("STEP 2: Starting voiceover generation", flush=True)
 
           if not os.path.exists("final_script.md"):
               raise FileNotFoundError("final_script.md not found")
@@ -46,17 +49,12 @@ jobs:
           for line in script.splitlines():
               clean = line.replace("**", "").strip()
 
-              if clean.lower().startswith(
-                  ("voice-over:", "voice over:")
-              ):
+              if clean.lower().startswith(("voice-over:", "voice over:")):
                   narration = clean.split(":", 1)[1].strip()
                   if narration:
                       voiceovers.append(narration)
 
-          print(
-              f"STEP 4: Found {len(voiceovers)} voiceovers",
-              flush=True
-          )
+          print(f"Found {len(voiceovers)} voiceovers", flush=True)
 
           if len(voiceovers) != 12:
               raise RuntimeError(
@@ -64,11 +62,20 @@ jobs:
               )
 
           api_key = os.environ.get("GEMINI_API_KEY")
-
           if not api_key:
               raise RuntimeError("GEMINI_API_KEY secret is missing")
 
           os.makedirs("voiceovers", exist_ok=True)
+
+          subprocess.run(
+              ["git", "config", "user.name", "github-actions[bot]"],
+              check=True
+          )
+          subprocess.run(
+              ["git", "config", "user.email",
+               "41898282+github-actions[bot]@users.noreply.github.com"],
+              check=True
+          )
 
           url = (
               "https://generativelanguage.googleapis.com/v1beta/"
@@ -79,20 +86,11 @@ jobs:
 
               filename = f"voiceovers/scene_{index:02d}.wav"
 
-              if (
-                  os.path.exists(filename)
-                  and os.path.getsize(filename) > 44
-              ):
-                  print(
-                      f"Scene {index}: Already exists, skipping",
-                      flush=True
-                  )
+              if os.path.exists(filename) and os.path.getsize(filename) > 44:
+                  print(f"Scene {index}: Already saved, skipping", flush=True)
                   continue
 
-              print(
-                  f"Generating Scene {index}/12...",
-                  flush=True
-              )
+              print(f"Generating Scene {index}/12...", flush=True)
 
               payload = {
                   "contents": [{
@@ -112,12 +110,8 @@ jobs:
 
               success = False
 
-              for attempt in range(1, 6):
-
-                  print(
-                      f"Scene {index}: Attempt {attempt}/5",
-                      flush=True
-                  )
+              for attempt in range(1, 4):
+                  print(f"Attempt {attempt}/3", flush=True)
 
                   request = urllib.request.Request(
                       url,
@@ -130,23 +124,14 @@ jobs:
                   )
 
                   try:
-                      with urllib.request.urlopen(
-                          request, timeout=240
-                      ) as response:
-                          result = json.loads(
-                              response.read().decode("utf-8")
-                          )
+                      with urllib.request.urlopen(request, timeout=240) as response:
+                          result = json.loads(response.read().decode("utf-8"))
 
                       candidates = result.get("candidates", [])
-
                       if not candidates:
-                          raise RuntimeError(
-                              f"No audio candidate for Scene {index}"
-                          )
+                          raise RuntimeError("No audio candidate returned")
 
-                      parts = candidates[0].get(
-                          "content", {}
-                      ).get("parts", [])
+                      parts = candidates[0].get("content", {}).get("parts", [])
 
                       audio_part = next(
                           (
@@ -158,28 +143,17 @@ jobs:
                       )
 
                       if not audio_part:
-                          raise RuntimeError(
-                              f"No audio data for Scene {index}"
-                          )
+                          raise RuntimeError("No audio data returned")
 
-                      audio_bytes = base64.b64decode(
-                          audio_part["data"]
-                      )
-
+                      audio_bytes = base64.b64decode(audio_part["data"])
                       mime_type = audio_part.get("mimeType", "")
 
                       if audio_bytes[:4] == b"RIFF":
                           with open(filename, "wb") as f:
                               f.write(audio_bytes)
                       else:
-                          rate_match = re.search(
-                              r"rate=(\d+)", mime_type
-                          )
-
-                          sample_rate = (
-                              int(rate_match.group(1))
-                              if rate_match else 24000
-                          )
+                          rate_match = re.search(r"rate=(\d+)", mime_type)
+                          sample_rate = int(rate_match.group(1)) if rate_match else 24000
 
                           with wave.open(filename, "wb") as wav:
                               wav.setnchannels(1)
@@ -187,78 +161,67 @@ jobs:
                               wav.setframerate(sample_rate)
                               wav.writeframes(audio_bytes)
 
-                      print(
-                          f"SUCCESS: Created {filename}",
-                          flush=True
+                      print(f"Created {filename}", flush=True)
+
+                      subprocess.run(["git", "add", filename], check=True)
+
+                      changed = subprocess.run(
+                          ["git", "diff", "--cached", "--quiet"]
                       )
+
+                      if changed.returncode == 1:
+                          subprocess.run(
+                              ["git", "commit", "-m",
+                               f"Save voiceover scene {index}"],
+                              check=True
+                          )
+                          subprocess.run(
+                              ["git", "push", "origin", "HEAD"],
+                              check=True
+                          )
+                          print(f"Scene {index} saved to GitHub", flush=True)
+
+                      elif changed.returncode != 0:
+                          raise RuntimeError("Git status check failed")
 
                       success = True
                       break
 
                   except urllib.error.HTTPError as error:
-
                       error_body = error.read().decode(
                           "utf-8", errors="replace"
                       )
 
-                      print(
-                          f"Gemini HTTP Error: {error.code}",
-                          flush=True
-                      )
+                      print(f"Gemini HTTP Error: {error.code}", flush=True)
                       print(error_body, flush=True)
 
-                      if error.code not in (
-                          429, 500, 502, 503, 504
-                      ):
+                      if error.code == 429:
+                          raise RuntimeError(
+                              "Gemini quota/rate limit reached. "
+                              "This run has stopped. Already generated "
+                              "scenes have been saved to GitHub. "
+                              "Run again later."
+                          )
+
+                      if error.code not in (500, 502, 503, 504):
                           raise
 
-                      retry_match = re.search(
-                          r"retryDelay.*?(\d+)s",
-                          error_body
-                      )
-
-                      wait_time = (
-                          int(retry_match.group(1)) + 5
-                          if retry_match else 60 * attempt
-                      )
-
-                      print(
-                          f"Waiting {wait_time} seconds before retry...",
-                          flush=True
-                      )
-                      time.sleep(wait_time)
-
-                  except Exception as error:
-
-                      print(
-                          f"Scene {index} error: {error}",
-                          flush=True
-                      )
-
-                      if attempt == 5:
+                      if attempt == 3:
                           raise
 
-                      time.sleep(60 * attempt)
+                      time.sleep(30 * attempt)
 
               if not success:
-                  raise RuntimeError(
-                      f"Failed to generate Scene {index}"
-                  )
+                  raise RuntimeError(f"Scene {index} failed")
 
               if index < 12:
-                  print(
-                      "Waiting 45 seconds before next scene...",
-                      flush=True
-                  )
+                  print("Waiting 45 seconds...", flush=True)
                   time.sleep(45)
 
-          print(
-              "SUCCESS: All 12 voiceovers generated!",
-              flush=True
-          )
+          print("SUCCESS: All 12 voiceovers are ready!", flush=True)
           PY
 
-      - name: Upload Voiceover Files
+      - name: Upload Voiceover Backup
         if: always()
         uses: actions/upload-artifact@v4
         with:
