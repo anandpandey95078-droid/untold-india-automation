@@ -3,6 +3,11 @@ name: Untold India Automation
 
 on:
   workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Enter your video topic'
+        required: true
+        type: string
 
 jobs:
   setup:
@@ -15,5 +20,5 @@ jobs:
       - name: Check automation
         run: |
           echo "Untold India Automation Started!"
+          echo "Topic: ${{ inputs.topic }}"
           echo "GitHub Actions is working successfully."
-          echo "Next: AI script, voice, video and Facebook publishing."
