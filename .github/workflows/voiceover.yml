@@ -7,16 +7,23 @@ on:
 jobs:
   generate-voiceovers:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check Python
+        run: |
+          echo "STEP 1: Workflow started"
+          python --version
+          echo "STEP 2: Python is ready"
+
       - name: Generate 12 Hindi Voiceovers
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          python - u-<<'PY'
+          python -u - <<'PY'
           import os
           import re
           import json
@@ -26,8 +33,10 @@ jobs:
           import urllib.request
           import urllib.error
 
+          print("STEP 3: Python script started", flush=True)
+
           if not os.path.exists("final_script.md"):
-              raise FileNotFoundError("final_script.md not found.")
+              raise FileNotFoundError("final_script.md not found")
 
           with open("final_script.md", encoding="utf-8") as f:
               script = f.read()
@@ -37,22 +46,27 @@ jobs:
           for line in script.splitlines():
               clean = line.replace("**", "").strip()
 
-              if clean.lower().startswith(("voice-over:", "voice over:")):
+              if clean.lower().startswith(
+                  ("voice-over:", "voice over:")
+              ):
                   narration = clean.split(":", 1)[1].strip()
                   if narration:
                       voiceovers.append(narration)
 
-          print("Voice-over sections found:", len(voiceovers))
+          print(
+              f"STEP 4: Found {len(voiceovers)} voiceovers",
+              flush=True
+          )
 
           if len(voiceovers) != 12:
               raise RuntimeError(
-                  f"Expected 12 voiceovers, found {len(voiceovers)}."
+                  f"Expected 12 voiceovers, found {len(voiceovers)}"
               )
 
           api_key = os.environ.get("GEMINI_API_KEY")
 
           if not api_key:
-              raise RuntimeError("GEMINI_API_KEY secret is missing.")
+              raise RuntimeError("GEMINI_API_KEY secret is missing")
 
           os.makedirs("voiceovers", exist_ok=True)
 
@@ -65,11 +79,20 @@ jobs:
 
               filename = f"voiceovers/scene_{index:02d}.wav"
 
-              if os.path.exists(filename) and os.path.getsize(filename) > 44:
-                  print(f"Scene {index} already exists. Skipping.")
+              if (
+                  os.path.exists(filename)
+                  and os.path.getsize(filename) > 44
+              ):
+                  print(
+                      f"Scene {index}: Already exists, skipping",
+                      flush=True
+                  )
                   continue
 
-              print(f"Generating Scene {index}...")
+              print(
+                  f"Generating Scene {index}/12...",
+                  flush=True
+              )
 
               payload = {
                   "contents": [{
@@ -90,6 +113,11 @@ jobs:
               success = False
 
               for attempt in range(1, 6):
+
+                  print(
+                      f"Scene {index}: Attempt {attempt}/5",
+                      flush=True
+                  )
 
                   request = urllib.request.Request(
                       url,
@@ -159,45 +187,82 @@ jobs:
                               wav.setframerate(sample_rate)
                               wav.writeframes(audio_bytes)
 
-                      print("Created:", filename)
+                      print(
+                          f"SUCCESS: Created {filename}",
+                          flush=True
+                      )
+
                       success = True
                       break
 
                   except urllib.error.HTTPError as error:
-                      error_body = error.read().decode("utf-8")
-                      print("Gemini API error:", error.code)
-                      print(error_body)
 
-                      if error.code not in (429, 500, 502, 503, 504):
+                      error_body = error.read().decode(
+                          "utf-8", errors="replace"
+                      )
+
+                      print(
+                          f"Gemini HTTP Error: {error.code}",
+                          flush=True
+                      )
+                      print(error_body, flush=True)
+
+                      if error.code not in (
+                          429, 500, 502, 503, 504
+                      ):
                           raise
 
-                      wait_time = 45 * attempt
-                      print(f"Retrying after {wait_time} seconds...")
+                      retry_match = re.search(
+                          r"retryDelay.*?(\d+)s",
+                          error_body
+                      )
+
+                      wait_time = (
+                          int(retry_match.group(1)) + 5
+                          if retry_match else 60 * attempt
+                      )
+
+                      print(
+                          f"Waiting {wait_time} seconds before retry...",
+                          flush=True
+                      )
                       time.sleep(wait_time)
 
                   except Exception as error:
-                      print("Error:", str(error))
+
+                      print(
+                          f"Scene {index} error: {error}",
+                          flush=True
+                      )
+
                       if attempt == 5:
                           raise
 
-                      time.sleep(45 * attempt)
+                      time.sleep(60 * attempt)
 
               if not success:
                   raise RuntimeError(
-                      f"Could not generate Scene {index}"
+                      f"Failed to generate Scene {index}"
                   )
 
               if index < 12:
-                  print("Waiting 45 seconds for free-tier quota...")
+                  print(
+                      "Waiting 45 seconds before next scene...",
+                      flush=True
+                  )
                   time.sleep(45)
 
-          print("SUCCESS: All 12 voiceovers generated!")
+          print(
+              "SUCCESS: All 12 voiceovers generated!",
+              flush=True
+          )
           PY
 
       - name: Upload Voiceover Files
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: untold-india-voiceovers
           path: voiceovers/*.wav
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
