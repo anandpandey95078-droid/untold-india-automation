@@ -1,0 +1,19 @@
+
+name: Untold India Automation
+
+on:
+  workflow_dispatch:
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check automation
+        run: |
+          echo "Untold India Automation Started!"
+          echo "GitHub Actions is working successfully."
+          echo "Next: AI script, voice, video and Facebook publishing."
