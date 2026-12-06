@@ -21,9 +21,11 @@ jobs:
           import re
           import json
           import base64
+          import wave
           import urllib.request
           import urllib.error
 
+          # Check script file
           if not os.path.exists("final_script.md"):
               raise FileNotFoundError(
                   "final_script.md not found in repository root."
@@ -32,61 +34,62 @@ jobs:
           with open("final_script.md", encoding="utf-8") as f:
               script = f.read()
 
+          # Extract Voice-over sections, independent of Scene heading format
           pattern = (
-              r"(?ms)^###\s+\*\*Scene\s+(\d+)[^*\n]*\*\*\s*"
-              r"(.*?)(?=^###\s+\*\*Scene\s+\d+|\Z)"
+              r"\*\*Voice[- ]?over:\*\*\s*(.*?)"
+              r"(?=\*\*Visual Prompt:\*\*|\Z)"
           )
 
-          scenes = re.findall(pattern, script)
+          voiceovers = re.findall(
+              pattern, script, flags=re.IGNORECASE | re.DOTALL
+          )
 
-          if len(scenes) != 12:
+          voiceovers = [v.strip() for v in voiceovers if v.strip()]
+
+          print("Voice-over sections found:", len(voiceovers))
+
+          if len(voiceovers) != 12:
               raise RuntimeError(
-                  f"Expected 12 scenes, found {len(scenes)}. "
-                  "Please check final_script.md headings."
+                  f"Expected 12 voiceovers, found {len(voiceovers)}. "
+                  "Check Voice-over and Visual Prompt labels in final_script.md."
               )
 
-          api_key = os.environ["GEMINI_API_KEY"]
+          api_key = os.environ.get("GEMINI_API_KEY")
+
+          if not api_key:
+              raise RuntimeError("GEMINI_API_KEY secret is missing.")
+
           os.makedirs("voiceovers", exist_ok=True)
 
-          url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+          url = (
+              "https://generativelanguage.googleapis.com/v1beta/"
+              "models/gemini-3.8-flash-tts:generateContent"
+          )
 
-          for number, scene in scenes:
-              match = re.search(
-                  r"\*\*Voice-over:\*\*\s*(.*?)"
-                  r"(?=\*\*Visual Prompt:\*\*|\Z)",
-                  scene,
-                  re.S
-              )
+          for index, narration in enumerate(voiceovers, start=1):
 
-              if not match:
-                  raise RuntimeError(
-                      f"Voice-over missing in Scene {number}"
-                  )
-
-              narration = match.group(1).strip()
+              print(f"Generating Scene {index}...")
 
               payload = {
-                  "model": "gemini-3.8-flash-tts",
-                  "input": [{
-                      "type": "user_input",
-                      "content": [{
-                          "type": "text",
-                          "text": narration,
-                          "annotations": [{
-                              "type": "speech_metadata",
-                              "style": (
-                                  "Natural, clear Hindi narration for an "
-                                  "Indian history documentary. Warm, "
-                                  "confident voice, medium pace, clear "
-                                  "pronunciation. Speak exactly the "
-                                  "provided text without adding words."
-                              )
-                          }]
-                      }]
-                  }],
-                  "response_format": {"type": "audio"},
-                  "generation_config": {
-                      "speech_config": [{"voice": "Kore"}]
+                  "contents": [
+                      {
+                          "parts": [
+                              {
+                                  "text": narration
+                              }
+                          ]
+                      }
+                  ],
+                  "generationConfig": {
+                      "responseModalities": ["AUDIO"],
+                      "speechConfig": {
+                          "languageCode": "hi-IN",
+                          "voiceConfig": {
+                              "prebuiltVoiceConfig": {
+                                  "voiceName": "Kore"
+                              }
+                          }
+                      }
                   }
               }
 
@@ -107,34 +110,69 @@ jobs:
                       result = json.loads(
                           response.read().decode("utf-8")
                       )
+
               except urllib.error.HTTPError as error:
                   print("Gemini API error:", error.code)
                   print(error.read().decode("utf-8"))
                   raise
 
-              audio_data = None
+              except urllib.error.URLError as error:
+                  print("Network error:", error.reason)
+                  raise
 
-              for step in result.get("steps", []):
-                  if step.get("type") == "model_output":
-                      for item in step.get("content", []):
-                          if item.get("type") == "audio":
-                              audio_data = item.get("data")
+              # Extract generated audio
+              candidates = result.get("candidates", [])
 
-              if not audio_data:
+              if not candidates:
                   raise RuntimeError(
-                      f"No audio returned for Scene {number}"
+                      f"No candidates returned for Scene {index}: "
+                      f"{json.dumps(result, ensure_ascii=False)[:1500]}"
                   )
 
-              audio_bytes = base64.b64decode(audio_data)
+              parts = candidates[0].get("content", {}).get("parts", [])
 
-              filename = f"voiceovers/scene_{int(number):02d}.wav"
+              audio_part = next(
+                  (
+                      part.get("inlineData")
+                      for part in parts
+                      if part.get("inlineData", {}).get("data")
+                  ),
+                  None
+              )
 
-              with open(filename, "wb") as f:
-                  f.write(audio_bytes)
+              if not audio_part:
+                  raise RuntimeError(
+                      f"No audio data returned for Scene {index}."
+                  )
 
-              print(f"Created: {filename}")
+              audio_bytes = base64.b64decode(audio_part["data"])
+              mime_type = audio_part.get("mimeType", "audio/pcm")
 
-          print("All 12 Hindi voiceovers generated!")
+              filename = f"voiceovers/scene_{index:02d}.wav"
+
+              # Preserve WAV if API already returned a WAV file
+              if audio_bytes[:4] == b"RIFF":
+                  with open(filename, "wb") as f:
+                      f.write(audio_bytes)
+
+              else:
+                  # Gemini TTS PCM output: wrap it in a WAV container
+                  rate_match = re.search(r"rate=(\d+)", mime_type)
+                  sample_rate = (
+                      int(rate_match.group(1))
+                      if rate_match else 24000
+                  )
+
+                  with wave.open(filename, "wb") as wav_file:
+                      wav_file.setnchannels(1)
+                      wav_file.setsampwidth(2)
+                      wav_file.setframerate(sample_rate)
+                      wav_file.writeframes(audio_bytes)
+
+              print("Created:", filename)
+
+          print("SUCCESS: All 12 Hindi voiceovers generated.")
+
           PY
 
       - name: Upload Voiceover Files
