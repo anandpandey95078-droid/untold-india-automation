@@ -1,0 +1,118 @@
+
+name: Fix Missing Scene 12
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download-scene-12:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Scene 12 from Wikimedia
+        run: |
+          python - <<'PY'
+          import requests
+          import time
+          import os
+
+          os.makedirs("visuals", exist_ok=True)
+
+          output = "visuals/scene_12.jpg"
+
+          if os.path.exists(output):
+              print("Scene 12 already exists.")
+              exit(0)
+
+          queries = [
+              "Rohtasgarh Fort Bihar",
+              "Rohtas Fort Bihar sunset",
+              "Rohtasgarh Fort Kaimur"
+          ]
+
+          headers = {
+              "User-Agent": "UntoldIndiaAutomation/1.0 (educational video project)"
+          }
+
+          for query in queries:
+              print("Searching:", query)
+
+              for attempt in range(4):
+                  try:
+                      response = requests.get(
+                          "https://commons.wikimedia.org/w/api.php",
+                          params={
+                              "action": "query",
+                              "generator": "search",
+                              "gsrsearch": query,
+                              "gsrnamespace": 6,
+                              "gsrlimit": 10,
+                              "prop": "imageinfo",
+                              "iiprop": "url|mime",
+                              "iiurlwidth": 1600,
+                              "format": "json"
+                          },
+                          headers=headers,
+                          timeout=30
+                      )
+
+                      if response.status_code == 429:
+                          print("Rate limited. Waiting...")
+                          time.sleep(15 * (attempt + 1))
+                          continue
+
+                      response.raise_for_status()
+                      pages = response.json().get("query", {}).get("pages", {})
+
+                      for page in pages.values():
+                          info = page.get("imageinfo", [{}])[0]
+                          url = info.get("thumburl") or info.get("url")
+
+                          if not url or not info.get("mime", "").startswith("image/"):
+                              continue
+
+                          image = requests.get(
+                              url, headers=headers, timeout=40
+                          )
+                          image.raise_for_status()
+
+                          if len(image.content) < 10000:
+                              continue
+
+                          with open(output, "wb") as f:
+                              f.write(image.content)
+
+                          with open("visuals/attribution.txt", "a") as f:
+                              f.write(
+                                  f"\nScene 12: {page['title']} | "
+                                  f"Source: {url}\n"
+                              )
+
+                          print("SUCCESS:", output)
+                          exit(0)
+
+                      break
+
+                  except Exception as e:
+                      print("Attempt failed:", e)
+                      time.sleep(10)
+
+          raise SystemExit("Could not download Scene 12. Please retry later.")
+          PY
+
+      - name: Verify and commit image
+        run: |
+          test -s visuals/scene_12.jpg
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add visuals/scene_12.jpg visuals/attribution.txt
+          git commit -m "Add missing Scene 12 visual" || echo "No changes"
+          git push
