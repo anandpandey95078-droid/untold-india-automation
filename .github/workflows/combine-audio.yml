@@ -15,11 +15,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Combine 12 WAV files
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Check and combine 12 voiceovers
         run: |
           python - <<'PY'
           import os
-          import wave
+          import subprocess
 
           files = [
               f"voiceovers/scene_{i:02d}.wav"
@@ -30,25 +35,45 @@ jobs:
               if not os.path.exists(file):
                   raise FileNotFoundError(f"Missing: {file}")
 
+          os.makedirs("voiceovers", exist_ok=True)
+
           output = "voiceovers/complete_voiceover.wav"
+          temp_files = []
 
-          with wave.open(files[0], "rb") as first:
-              params = first.getparams()
+          try:
+              for i, file in enumerate(files, 1):
+                  temp = f"/tmp/scene_{i:02d}.wav"
 
-          with wave.open(output, "wb") as combined:
-              combined.setparams(params)
+                  subprocess.run([
+                      "ffmpeg", "-y", "-i", file,
+                      "-ac", "1",
+                      "-ar", "24000",
+                      "-c:a", "pcm_s16le",
+                      temp
+                  ], check=True)
 
-              for file in files:
-                  with wave.open(file, "rb") as audio:
-                      if audio.getparams()[:4] != params[:4]:
-                          raise ValueError(
-                              f"Audio format mismatch: {file}"
-                          )
+                  temp_files.append(temp)
+                  print(f"Converted: {file}")
 
-                      combined.writeframes(audio.readframes(audio.getnframes()))
-                      print(f"Added: {file}")
+              with open("/tmp/audio_list.txt", "w") as f:
+                  for file in temp_files:
+                      f.write(f"file '{file}'\n")
 
-          print("SUCCESS: Complete voiceover created!")
+              subprocess.run([
+                  "ffmpeg", "-y",
+                  "-f", "concat",
+                  "-safe", "0",
+                  "-i", "/tmp/audio_list.txt",
+                  "-c", "copy",
+                  output
+              ], check=True)
+
+              print("SUCCESS: Complete voiceover created!")
+
+          finally:
+              for file in temp_files:
+                  if os.path.exists(file):
+                      os.remove(file)
           PY
 
       - name: Save combined audio to GitHub
@@ -56,5 +81,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add voiceovers/complete_voiceover.wav
-          git commit -m "Add complete combined voiceover"
-          git push
+          if git diff --cached --quiet; then
+            echo "No new audio changes."
+          else
+            git commit -m "Add complete combined voiceover"
+            git push
+          fi
