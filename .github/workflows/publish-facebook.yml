@@ -25,21 +25,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check approval and video
+      - name: Check approval, video and secrets
         env:
           APPROVAL: ${{ inputs.approval }}
+          PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
         run: |
           if [ "$APPROVAL" != "PUBLISH" ]; then
             echo "Publishing cancelled. Type PUBLISH to confirm."
             exit 1
           fi
 
-          if [ ! -f "untold_india_reel.mp4" ]; then
-            echo "Reel video not found!"
+          if [ ! -s "untold_india_reel.mp4" ]; then
+            echo "Reel video not found or empty!"
+            exit 1
+          fi
+
+          if [ -z "$PAGE_ID" ] || [ -z "$PAGE_TOKEN" ]; then
+            echo "Facebook GitHub Secrets are missing."
             exit 1
           fi
 
           echo "Approval confirmed."
+          echo "Video file found."
+          echo "Facebook credentials are configured."
 
       - name: Start Facebook Reel upload
         id: start
@@ -47,18 +56,17 @@ jobs:
           PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
           PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
         run: |
-          RESPONSE=$(curl -sS -X POST \
+          set -euo pipefail
+
+          RESPONSE=$(curl --fail-with-body -sS -X POST \
             "https://graph.facebook.com/v27.0/${PAGE_ID}/video_reels" \
             -H "Authorization: Bearer ${PAGE_TOKEN}" \
             -d "upload_phase=start")
 
-          echo "$RESPONSE"
+          VIDEO_ID=$(echo "$RESPONSE" | jq -r '.video_id // empty')
+          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.upload_url // empty')
 
-          VIDEO_ID=$(echo "$RESPONSE" | jq -r '.video_id')
-          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.upload_url')
-
-          if [ -z "$VIDEO_ID" ] || [ "$VIDEO_ID" = "null" ] || \
-             [ -z "$UPLOAD_URL" ] || [ "$UPLOAD_URL" = "null" ]; then
+          if [ -z "$VIDEO_ID" ] || [ -z "$UPLOAD_URL" ]; then
             echo "Could not start Facebook upload."
             exit 1
           fi
@@ -66,18 +74,29 @@ jobs:
           echo "video_id=$VIDEO_ID" >> "$GITHUB_OUTPUT"
           echo "upload_url=$UPLOAD_URL" >> "$GITHUB_OUTPUT"
 
+          echo "Facebook upload session created."
+
       - name: Upload Reel video
         env:
           PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
           UPLOAD_URL: ${{ steps.start.outputs.upload_url }}
         run: |
+          set -euo pipefail
+
           FILE_SIZE=$(stat -c%s untold_india_reel.mp4)
+
+          if [ "$FILE_SIZE" -le 0 ]; then
+            echo "Video file is empty."
+            exit 1
+          fi
 
           curl --fail-with-body -sS -X POST "$UPLOAD_URL" \
             -H "Authorization: OAuth ${PAGE_TOKEN}" \
             -H "offset: 0" \
             -H "file_size: ${FILE_SIZE}" \
             --data-binary "@untold_india_reel.mp4"
+
+          echo "Video upload completed."
 
       - name: Publish Reel
         env:
@@ -86,6 +105,8 @@ jobs:
           VIDEO_ID: ${{ steps.start.outputs.video_id }}
           CAPTION: ${{ inputs.caption }}
         run: |
+          set -euo pipefail
+
           RESPONSE=$(curl --fail-with-body -sS -X POST \
             "https://graph.facebook.com/v27.0/${PAGE_ID}/video_reels" \
             -H "Authorization: Bearer ${PAGE_TOKEN}" \
@@ -94,11 +115,10 @@ jobs:
             --data-urlencode "video_state=PUBLISHED" \
             --data-urlencode "description=${CAPTION}")
 
-          echo "$RESPONSE"
-
           if [ "$RESPONSE" != "true" ]; then
             echo "Facebook did not confirm publishing."
+            echo "$RESPONSE"
             exit 1
           fi
 
-          echo "Reel publishing request completed."
+          echo "Facebook confirmed the publishing request."
