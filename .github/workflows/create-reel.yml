@@ -22,83 +22,137 @@ jobs:
 
       - name: Check required files
         run: |
-          for i in $(seq -w 1 12); do
-            test -f "visuals/scene_${i}.jpg" || {
-              echo "Missing image: visuals/scene_${i}.jpg"
+          for i in $(seq -w 1 6); do
+            test -f "ai_visuals/scene_${i}.jpg" || {
+              echo "Missing AI image: ai_visuals/scene_${i}.jpg"
+              exit 1
+            }
+
+            test -f "voiceovers/scene_${i}.wav" || {
+              echo "Missing voiceover: voiceovers/scene_${i}.wav"
               exit 1
             }
           done
 
-          test -f voiceovers/complete_voiceover.wav || {
-            echo "Complete voiceover missing"
-            exit 1
-          }
+          echo "All 6 images and voiceovers found."
 
-      - name: Create vertical video
+      - name: Create 30 Second Reel
         run: |
           python - <<'PY'
-          import subprocess
-          import json
           import os
+          import json
+          import subprocess
 
-          audio = "voiceovers/complete_voiceover.wav"
+          os.makedirs("/tmp/reel_audio", exist_ok=True)
 
-          result = subprocess.run([
-              "ffprobe", "-v", "error",
-              "-show_entries", "format=duration",
-              "-of", "json", audio
-          ], capture_output=True, text=True, check=True)
+          audio_files = []
+          durations = []
 
-          duration = float(json.loads(result.stdout)["format"]["duration"])
-          scene_duration = duration / 12
+          for i in range(1, 7):
+              source = f"voiceovers/scene_{i:02d}.wav"
+              output = f"/tmp/reel_audio/scene_{i:02d}.wav"
 
-          print(f"Audio duration: {duration:.2f} seconds")
-          print(f"Each scene: {scene_duration:.2f} seconds")
+              subprocess.run([
+                  "ffmpeg", "-y", "-i", source,
+                  "-ac", "1",
+                  "-ar", "24000",
+                  "-c:a", "pcm_s16le",
+                  output
+              ], check=True)
 
-          if duration < 60 or duration > 90:
-              print("WARNING: Audio is outside the 60-90 second target.")
+              result = subprocess.run([
+                  "ffprobe", "-v", "error",
+                  "-show_entries", "format=duration",
+                  "-of", "json", output
+              ], capture_output=True, text=True, check=True)
+
+              duration = float(
+                  json.loads(result.stdout)["format"]["duration"]
+              )
+
+              durations.append(duration)
+              audio_files.append(output)
+
+              print(f"Scene {i}: {duration:.2f} seconds")
+
+          total_audio = sum(durations)
+
+          print(f"Total voiceover: {total_audio:.2f} seconds")
+
+          if total_audio > 30:
+              raise SystemExit(
+                  "Voiceover exceeds 30 seconds. Shorten the script and regenerate audio."
+              )
+
+          with open("/tmp/audio_list.txt", "w") as f:
+              for file in audio_files:
+                  f.write(f"file '{file}'\n")
+
+          subprocess.run([
+              "ffmpeg", "-y",
+              "-f", "concat", "-safe", "0",
+              "-i", "/tmp/audio_list.txt",
+              "-c:a", "pcm_s16le",
+              "/tmp/complete_audio.wav"
+          ], check=True)
+
+          remaining = 30 - total_audio
 
           inputs = []
           filters = []
 
-          for i in range(1, 13):
-              inputs += ["-loop", "1", "-t", str(scene_duration),
-                         "-i", f"visuals/scene_{i:02d}.jpg"]
+          for i, duration in enumerate(durations, 1):
+              if i == 6:
+                  duration += remaining
+
+              inputs += [
+                  "-loop", "1",
+                  "-t", str(duration),
+                  "-i", f"ai_visuals/scene_{i:02d}.jpg"
+              ]
 
               filters.append(
                   f"[{i-1}:v]"
                   "scale=1080:1920:force_original_aspect_ratio=increase,"
                   "crop=1080:1920,"
-                  "setsar=1,"
-                  "fps=30,"
-                  f"trim=duration={scene_duration},"
+                  "setsar=1,fps=30,"
+                  f"trim=duration={duration},"
                   "setpts=PTS-STARTPTS"
                   f"[v{i}]"
               )
 
-          concat = "".join(f"[v{i}]" for i in range(1, 13))
-          filters.append(concat + "concat=n=12:v=1:a=0[vout]")
+          concat = "".join(f"[v{i}]" for i in range(1, 7))
+          filters.append(concat + "concat=n=6:v=1:a=0[vout]")
 
           command = [
               "ffmpeg", "-y",
               *inputs,
-              "-i", audio,
+              "-i", "/tmp/complete_audio.wav",
               "-filter_complex", ";".join(filters),
               "-map", "[vout]",
-              "-map", "12:a",
+              "-map", "6:a",
+              "-af", "apad",
+              "-t", "30",
               "-c:v", "libx264",
               "-preset", "ultrafast",
               "-pix_fmt", "yuv420p",
               "-c:a", "aac",
               "-b:a", "192k",
-              "-shortest",
               "-movflags", "+faststart",
               "untold_india_reel.mp4"
           ]
 
           subprocess.run(command, check=True)
-          print("SUCCESS: Reel created!")
+
+          print("SUCCESS: 30-second Reel created!")
           PY
+
+      - name: Verify final video
+        run: |
+          ffprobe -v error \
+            -show_entries format=duration \
+            -of default=noprint_wrappers=1 \
+            untold_india_reel.mp4
 
       - name: Save video to GitHub
         run: |
@@ -110,13 +164,13 @@ jobs:
           if git diff --cached --quiet; then
             echo "No new video changes."
           else
-            git commit -m "Create Untold India Reel"
+            git commit -m "Create 30 second Untold India Reel"
             git push
           fi
 
       - name: Upload video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: untold-india-reel
+          name: untold-india-reel-30-seconds
           path: untold_india_reel.mp4
           retention-days: 7
