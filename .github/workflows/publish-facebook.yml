@@ -1,0 +1,104 @@
+
+name: Publish Untold India Reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      approval:
+        description: "Type PUBLISH to confirm publishing"
+        required: true
+        type: string
+      caption:
+        description: "Facebook Reel caption"
+        required: true
+        default: "Untold India 🇮🇳 | भारत की अनकही कहानियां"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check approval and video
+        env:
+          APPROVAL: ${{ inputs.approval }}
+        run: |
+          if [ "$APPROVAL" != "PUBLISH" ]; then
+            echo "Publishing cancelled. Type PUBLISH to confirm."
+            exit 1
+          fi
+
+          if [ ! -f "untold_india_reel.mp4" ]; then
+            echo "Reel video not found!"
+            exit 1
+          fi
+
+          echo "Approval confirmed."
+
+      - name: Start Facebook Reel upload
+        id: start
+        env:
+          PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+        run: |
+          RESPONSE=$(curl -sS -X POST \
+            "https://graph.facebook.com/v27.0/${PAGE_ID}/video_reels" \
+            -H "Authorization: Bearer ${PAGE_TOKEN}" \
+            -d "upload_phase=start")
+
+          echo "$RESPONSE"
+
+          VIDEO_ID=$(echo "$RESPONSE" | jq -r '.video_id')
+          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.upload_url')
+
+          if [ -z "$VIDEO_ID" ] || [ "$VIDEO_ID" = "null" ] || \
+             [ -z "$UPLOAD_URL" ] || [ "$UPLOAD_URL" = "null" ]; then
+            echo "Could not start Facebook upload."
+            exit 1
+          fi
+
+          echo "video_id=$VIDEO_ID" >> "$GITHUB_OUTPUT"
+          echo "upload_url=$UPLOAD_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Reel video
+        env:
+          PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+          UPLOAD_URL: ${{ steps.start.outputs.upload_url }}
+        run: |
+          FILE_SIZE=$(stat -c%s untold_india_reel.mp4)
+
+          curl --fail-with-body -sS -X POST "$UPLOAD_URL" \
+            -H "Authorization: OAuth ${PAGE_TOKEN}" \
+            -H "offset: 0" \
+            -H "file_size: ${FILE_SIZE}" \
+            --data-binary "@untold_india_reel.mp4"
+
+      - name: Publish Reel
+        env:
+          PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+          VIDEO_ID: ${{ steps.start.outputs.video_id }}
+          CAPTION: ${{ inputs.caption }}
+        run: |
+          RESPONSE=$(curl --fail-with-body -sS -X POST \
+            "https://graph.facebook.com/v27.0/${PAGE_ID}/video_reels" \
+            -H "Authorization: Bearer ${PAGE_TOKEN}" \
+            --data-urlencode "upload_phase=finish" \
+            --data-urlencode "video_id=${VIDEO_ID}" \
+            --data-urlencode "video_state=PUBLISHED" \
+            --data-urlencode "description=${CAPTION}")
+
+          echo "$RESPONSE"
+
+          if [ "$RESPONSE" != "true" ]; then
+            echo "Facebook did not confirm publishing."
+            exit 1
+          fi
+
+          echo "Reel publishing request completed."
