@@ -8,12 +8,17 @@ permissions:
   contents: write
 
 jobs:
-  voiceover:
+  generate-voiceovers:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
       - name: Generate 6 Hindi Voiceovers
         env:
@@ -25,47 +30,48 @@ jobs:
           import json
           import time
           import base64
-          import requests
+          import urllib.request
+          import urllib.error
+          import wave
 
-          os.makedirs("voiceovers", exist_ok=True)
+          API_KEY = os.environ["GEMINI_API_KEY"]
 
-          with open("final_script.md", encoding="utf-8") as f:
-              script = f.read()
+          SCRIPT_FILE = "final_script.md"
+          OUTPUT_DIR = "voiceovers"
+
+          os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+          with open(SCRIPT_FILE, "r", encoding="utf-8") as f:
+              content = f.read()
 
           scenes = re.findall(
               r"Voice-over:\s*(.+)",
-              script
+              content
           )
 
           if len(scenes) != 6:
-              raise ValueError(
+              raise SystemExit(
                   f"Expected 6 voiceovers, found {len(scenes)}"
               )
 
-          api_key = os.environ["GEMINI_API_KEY"]
-
-          url = (
+          URL = (
               "https://generativelanguage.googleapis.com/"
               "v1beta/models/gemini-3.8-flash-tts:generateContent"
+              f"?key={API_KEY}"
           )
 
-          for i, text in enumerate(scenes, 1):
-              output = f"voiceovers/scene_{i:02d}.wav"
+          for index, text in enumerate(scenes, 1):
 
-              if os.path.exists(output):
-                  print(f"Skipping existing Scene {i}")
-                  continue
+              output_file = (
+                  f"{OUTPUT_DIR}/scene_{index:02d}.wav"
+              )
 
-              print(f"Generating Scene {i}/6")
+              print(f"Generating Scene {index}/6")
 
               payload = {
                   "contents": [{
                       "parts": [{
-                          "text": (
-                              "Speak naturally in clear Hindi. "
-                              "Use an engaging documentary narration. "
-                              + text
-                          )
+                          "text": text.strip()
                       }]
                   }],
                   "generationConfig": {
@@ -80,33 +86,96 @@ jobs:
                   }
               }
 
-              response = requests.post(
-                  url,
-                  params={"key": api_key},
-                  json=payload,
-                  timeout=180
+              request = urllib.request.Request(
+                  URL,
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={
+                      "Content-Type": "application/json"
+                  },
+                  method="POST"
               )
 
-              if response.status_code == 429:
-                  raise RuntimeError(
-                      "Gemini Free Tier quota exceeded. Retry after quota resets."
+              try:
+                  with urllib.request.urlopen(
+                      request, timeout=180
+                  ) as response:
+                      result = json.loads(
+                          response.read().decode("utf-8")
+                      )
+
+              except urllib.error.HTTPError as error:
+                  details = error.read().decode(
+                      "utf-8", errors="replace"
+                  )
+                  print(details[:3000])
+
+                  if error.code == 429:
+                      raise SystemExit(
+                          "Gemini quota exceeded. "
+                          "Wait for quota reset before retrying."
+                      )
+
+                  raise SystemExit(
+                      f"Gemini API error: HTTP {error.code}"
                   )
 
-              response.raise_for_status()
-
-              data = response.json()
-
-              audio = (
-                  data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+              parts = (
+                  result.get("candidates", [{}])[0]
+                  .get("content", {})
+                  .get("parts", [])
               )
 
-              with open(output, "wb") as f:
-                  f.write(base64.b64decode(audio))
+              audio_data = None
+              mime_type = ""
 
-              print(f"Saved {output}")
-              time.sleep(3)
+              for part in parts:
+                  inline = part.get("inlineData")
+                  if inline and inline.get("data"):
+                      audio_data = inline["data"]
+                      mime_type = inline.get(
+                          "mimeType", ""
+                      )
+                      break
 
-          print("All 6 voiceovers completed.")
+              if not audio_data:
+                  print(json.dumps(result, indent=2)[:3000])
+                  raise SystemExit(
+                      f"No audio returned for Scene {index}"
+                  )
+
+              audio_bytes = base64.b64decode(audio_data)
+
+              if audio_bytes.startswith(b"RIFF"):
+                  with open(output_file, "wb") as f:
+                      f.write(audio_bytes)
+
+              else:
+                  print(
+                      f"Wrapping raw PCM audio: {mime_type}"
+                  )
+
+                  with wave.open(output_file, "wb") as wav:
+                      wav.setnchannels(1)
+                      wav.setsampwidth(2)
+                      wav.setframerate(24000)
+                      wav.writeframes(audio_bytes)
+
+              with wave.open(output_file, "rb") as wav:
+                  if (
+                      wav.getnchannels() != 1
+                      or wav.getsampwidth() != 2
+                      or wav.getframerate() != 24000
+                  ):
+                      raise SystemExit(
+                          f"Unexpected WAV format: {output_file}"
+                      )
+
+              print(f"SUCCESS: {output_file}")
+
+              if index < 6:
+                  time.sleep(2)
+
+          print("All 6 WAV voiceovers generated successfully!")
           PY
 
       - name: Save voiceovers to GitHub
@@ -114,11 +183,18 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add voiceovers/
+          git add voiceovers/scene_*.wav
 
           if git diff --cached --quiet; then
-            echo "No new voiceovers to save."
+            echo "No new voiceover files."
           else
-            git commit -m "Generate 6 scene voiceovers"
+            git commit -m "Generate six Hindi voiceovers"
             git push
           fi
+
+      - name: Upload voiceover files
+        uses: actions/upload-artifact@v4
+        with:
+          name: untold-india-voiceovers
+          path: voiceovers/scene_*.wav
+          retention-days: 7
