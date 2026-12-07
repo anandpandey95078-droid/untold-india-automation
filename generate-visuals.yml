@@ -1,0 +1,150 @@
+
+name: Generate Untold India Visuals
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  visuals:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          python -m pip install requests pillow
+
+      - name: Download 12 free-licensed visuals
+        run: |
+          python - <<'PY'
+          import os
+          import io
+          import requests
+          from PIL import Image
+
+          scenes = [
+              "Rohtasgarh Fort Bihar aerial view",
+              "Rohtasgarh Fort Kaimur Bihar",
+              "Ancient Indian fort ruins",
+              "Sher Shah Suri historical portrait",
+              "Traditional Indian palanquin history",
+              "Kaimur hills forest Bihar",
+              "Raja Man Singh historical portrait",
+              "Hathiya Pol Rohtasgarh Fort",
+              "Rohtasgarh Fort ancient ruins",
+              "Ancient Indian fort stone tunnel",
+              "Rohtasgarh Fort Bihar landscape",
+              "Rohtasgarh Fort sunset"
+          ]
+
+          os.makedirs("visuals", exist_ok=True)
+
+          headers = {
+              "User-Agent": "UntoldIndiaAutomation/1.0"
+          }
+
+          attribution = []
+
+          for i, query in enumerate(scenes, 1):
+              print(f"Searching Scene {i}: {query}")
+
+              params = {
+                  "action": "query",
+                  "generator": "search",
+                  "gsrsearch": query,
+                  "gsrnamespace": 6,
+                  "gsrlimit": 5,
+                  "prop": "imageinfo",
+                  "iiprop": "url|extmetadata",
+                  "iiurlwidth": 1080,
+                  "format": "json"
+              }
+
+              response = requests.get(
+                  "https://commons.wikimedia.org/w/api.php",
+                  params=params,
+                  headers=headers,
+                  timeout=30
+              )
+              response.raise_for_status()
+
+              pages = response.json().get(
+                  "query", {}
+              ).get("pages", {})
+
+              selected = None
+
+              for page in pages.values():
+                  info = page.get("imageinfo", [{}])[0]
+                  url = info.get("thumburl") or info.get("url")
+
+                  if url:
+                      selected = (page, info, url)
+                      break
+
+              if not selected:
+                  print(f"WARNING: No image found for Scene {i}")
+                  continue
+
+              page, info, url = selected
+
+              image_response = requests.get(
+                  url,
+                  headers=headers,
+                  timeout=60
+              )
+              image_response.raise_for_status()
+
+              image = Image.open(
+                  io.BytesIO(image_response.content)
+              ).convert("RGB")
+
+              image.save(
+                  f"visuals/scene_{i:02d}.jpg",
+                  quality=90
+              )
+
+              metadata = info.get("extmetadata", {})
+              artist = metadata.get(
+                  "Artist", {}
+              ).get("value", "Unknown")
+
+              license_name = metadata.get(
+                  "LicenseShortName", {}
+              ).get("value", "Check original page")
+
+              attribution.append(
+                  f"Scene {i}: {page['title']}\n"
+                  f"Creator: {artist}\n"
+                  f"License: {license_name}\n"
+                  f"Source: {page.get('title', '')}\n"
+              )
+
+              print(f"Downloaded Scene {i}")
+
+          with open(
+              "visuals/attribution.txt",
+              "w",
+              encoding="utf-8"
+          ) as f:
+              f.write("\n".join(attribution))
+
+          print("Visual download process completed.")
+          PY
+
+      - name: Save visuals to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add visuals/
+          if git diff --cached --quiet; then
+            echo "No new visual files."
+          else
+            git commit -m "Add Untold India scene visuals"
+            git push
+          fi
