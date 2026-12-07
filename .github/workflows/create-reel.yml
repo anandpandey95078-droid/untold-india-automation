@@ -25,12 +25,12 @@ jobs:
           for n in 1 2 3 4 5 6; do
             i=$(printf "%02d" "$n")
 
-            test -f "ai_visuals/scene_${i}.jpg" || {
+            test -s "ai_visuals/scene_${i}.jpg" || {
               echo "Missing AI image: ai_visuals/scene_${i}.jpg"
               exit 1
             }
 
-            test -f "voiceovers/scene_${i}.wav" || {
+            test -s "voiceovers/scene_${i}.wav" || {
               echo "Missing voiceover: voiceovers/scene_${i}.wav"
               exit 1
             }
@@ -55,7 +55,9 @@ jobs:
               output = f"/tmp/reel_audio/scene_{i:02d}.wav"
 
               subprocess.run([
-                  "ffmpeg", "-y", "-i", source,
+                  "ffmpeg", "-y",
+                  "-i", source,
+                  "-vn",
                   "-ac", "1",
                   "-ar", "24000",
                   "-c:a", "pcm_s16le",
@@ -72,6 +74,9 @@ jobs:
                   json.loads(result.stdout)["format"]["duration"]
               )
 
+              if duration <= 0:
+                  raise SystemExit(f"Invalid audio in Scene {i}")
+
               durations.append(duration)
               audio_files.append(output)
 
@@ -83,7 +88,8 @@ jobs:
 
           if total_audio > 30:
               raise SystemExit(
-                  "Voiceover exceeds 30 seconds. Shorten the script and regenerate audio."
+                  "Voiceover exceeds 30 seconds. "
+                  "Shorten the script and regenerate audio."
               )
 
           with open("/tmp/audio_list.txt", "w") as f:
@@ -92,7 +98,8 @@ jobs:
 
           subprocess.run([
               "ffmpeg", "-y",
-              "-f", "concat", "-safe", "0",
+              "-f", "concat",
+              "-safe", "0",
               "-i", "/tmp/audio_list.txt",
               "-c:a", "pcm_s16le",
               "/tmp/complete_audio.wav"
@@ -117,14 +124,17 @@ jobs:
                   f"[{i-1}:v]"
                   "scale=1080:1920:force_original_aspect_ratio=increase,"
                   "crop=1080:1920,"
-                  "setsar=1,fps=30,"
+                  "setsar=1,"
+                  "fps=30,"
                   f"trim=duration={duration},"
                   "setpts=PTS-STARTPTS"
                   f"[v{i}]"
               )
 
           concat = "".join(f"[v{i}]" for i in range(1, 7))
-          filters.append(concat + "concat=n=6:v=1:a=0[vout]")
+          filters.append(
+              concat + "concat=n=6:v=1:a=0[vout]"
+          )
 
           command = [
               "ffmpeg", "-y",
@@ -146,15 +156,54 @@ jobs:
 
           subprocess.run(command, check=True)
 
-          print("SUCCESS: 30-second Reel created!")
+          print("Reel rendering completed.")
           PY
 
       - name: Verify final video
         run: |
-          ffprobe -v error \
-            -show_entries format=duration \
-            -of default=noprint_wrappers=1 \
-            untold_india_reel.mp4
+          python - <<'PY'
+          import json
+          import subprocess
+
+          result = subprocess.run([
+              "ffprobe", "-v", "error",
+              "-show_entries",
+              "format=duration:stream=codec_type,width,height",
+              "-of", "json",
+              "untold_india_reel.mp4"
+          ], capture_output=True, text=True, check=True)
+
+          data = json.loads(result.stdout)
+
+          duration = float(data["format"]["duration"])
+          streams = data["streams"]
+
+          video = next(
+              (s for s in streams if s["codec_type"] == "video"),
+              None
+          )
+
+          audio = next(
+              (s for s in streams if s["codec_type"] == "audio"),
+              None
+          )
+
+          if not video or not audio:
+              raise SystemExit("Video or audio stream is missing.")
+
+          if video["width"] != 1080 or video["height"] != 1920:
+              raise SystemExit("Incorrect video resolution.")
+
+          if not 29.8 <= duration <= 30.2:
+              raise SystemExit(
+                  f"Expected approximately 30 seconds, got {duration}"
+              )
+
+          print(f"Duration: {duration:.2f} seconds")
+          print(f"Resolution: {video['width']}x{video['height']}")
+          print("Audio stream: Present")
+          print("VIDEO VERIFICATION SUCCESSFUL")
+          PY
 
       - name: Save video to GitHub
         run: |
