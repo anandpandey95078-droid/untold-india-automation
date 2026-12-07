@@ -1,5 +1,5 @@
 
-name: Untold India Voiceover
+name: Generate Untold India Voiceovers
 
 on:
   workflow_dispatch:
@@ -8,93 +8,65 @@ permissions:
   contents: write
 
 jobs:
-  generate-voiceovers:
+  voiceover:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Python
-        run: |
-          echo "STEP 1: Workflow started"
-          python --version
-
-      - name: Generate and Save Hindi Voiceovers
+      - name: Generate 6 Hindi Voiceovers
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          python -u - <<'PY'
+          python - <<'PY'
           import os
           import re
           import json
           import time
           import base64
-          import wave
-          import subprocess
-          import urllib.request
-          import urllib.error
+          import requests
 
-          print("STEP 2: Starting voiceover generation", flush=True)
-
-          if not os.path.exists("final_script.md"):
-              raise FileNotFoundError("final_script.md not found")
+          os.makedirs("voiceovers", exist_ok=True)
 
           with open("final_script.md", encoding="utf-8") as f:
               script = f.read()
 
-          voiceovers = []
+          scenes = re.findall(
+              r"Voice-over:\s*(.+)",
+              script
+          )
 
-          for line in script.splitlines():
-              clean = line.replace("**", "").strip()
-
-              if clean.lower().startswith(("voice-over:", "voice over:")):
-                  narration = clean.split(":", 1)[1].strip()
-                  if narration:
-                      voiceovers.append(narration)
-
-          print(f"Found {len(voiceovers)} voiceovers", flush=True)
-
-          if len(voiceovers) != 12:
-              raise RuntimeError(
-                  f"Expected 12 voiceovers, found {len(voiceovers)}"
+          if len(scenes) != 6:
+              raise ValueError(
+                  f"Expected 6 voiceovers, found {len(scenes)}"
               )
 
-          api_key = os.environ.get("GEMINI_API_KEY")
-          if not api_key:
-              raise RuntimeError("GEMINI_API_KEY secret is missing")
-
-          os.makedirs("voiceovers", exist_ok=True)
-
-          subprocess.run(
-              ["git", "config", "user.name", "github-actions[bot]"],
-              check=True
-          )
-          subprocess.run(
-              ["git", "config", "user.email",
-               "41898282+github-actions[bot]@users.noreply.github.com"],
-              check=True
-          )
+          api_key = os.environ["GEMINI_API_KEY"]
 
           url = (
-              "https://generativelanguage.googleapis.com/v1beta/"
-              "models/gemini-3.8-flash-tts:generateContent"
+              "https://generativelanguage.googleapis.com/"
+              "v1beta/models/gemini-3.8-flash-tts:generateContent"
           )
 
-          for index, narration in enumerate(voiceovers, start=1):
+          for i, text in enumerate(scenes, 1):
+              output = f"voiceovers/scene_{i:02d}.wav"
 
-              filename = f"voiceovers/scene_{index:02d}.wav"
-
-              if os.path.exists(filename) and os.path.getsize(filename) > 44:
-                  print(f"Scene {index}: Already saved, skipping", flush=True)
+              if os.path.exists(output):
+                  print(f"Skipping existing Scene {i}")
                   continue
 
-              print(f"Generating Scene {index}/12...", flush=True)
+              print(f"Generating Scene {i}/6")
 
               payload = {
                   "contents": [{
-                      "parts": [{"text": narration}]
+                      "parts": [{
+                          "text": (
+                              "Speak naturally in clear Hindi. "
+                              "Use an engaging documentary narration. "
+                              + text
+                          )
+                      }]
                   }],
                   "generationConfig": {
                       "responseModalities": ["AUDIO"],
@@ -108,124 +80,45 @@ jobs:
                   }
               }
 
-              success = False
+              response = requests.post(
+                  url,
+                  params={"key": api_key},
+                  json=payload,
+                  timeout=180
+              )
 
-              for attempt in range(1, 4):
-                  print(f"Attempt {attempt}/3", flush=True)
-
-                  request = urllib.request.Request(
-                      url,
-                      data=json.dumps(payload).encode("utf-8"),
-                      headers={
-                          "Content-Type": "application/json",
-                          "x-goog-api-key": api_key
-                      },
-                      method="POST"
+              if response.status_code == 429:
+                  raise RuntimeError(
+                      "Gemini Free Tier quota exceeded. Retry after quota resets."
                   )
 
-                  try:
-                      with urllib.request.urlopen(request, timeout=240) as response:
-                          result = json.loads(response.read().decode("utf-8"))
+              response.raise_for_status()
 
-                      candidates = result.get("candidates", [])
-                      if not candidates:
-                          raise RuntimeError("No audio candidate returned")
+              data = response.json()
 
-                      parts = candidates[0].get("content", {}).get("parts", [])
+              audio = (
+                  data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+              )
 
-                      audio_part = next(
-                          (
-                              part.get("inlineData")
-                              for part in parts
-                              if part.get("inlineData", {}).get("data")
-                          ),
-                          None
-                      )
+              with open(output, "wb") as f:
+                  f.write(base64.b64decode(audio))
 
-                      if not audio_part:
-                          raise RuntimeError("No audio data returned")
+              print(f"Saved {output}")
+              time.sleep(3)
 
-                      audio_bytes = base64.b64decode(audio_part["data"])
-                      mime_type = audio_part.get("mimeType", "")
-
-                      if audio_bytes[:4] == b"RIFF":
-                          with open(filename, "wb") as f:
-                              f.write(audio_bytes)
-                      else:
-                          rate_match = re.search(r"rate=(\d+)", mime_type)
-                          sample_rate = int(rate_match.group(1)) if rate_match else 24000
-
-                          with wave.open(filename, "wb") as wav:
-                              wav.setnchannels(1)
-                              wav.setsampwidth(2)
-                              wav.setframerate(sample_rate)
-                              wav.writeframes(audio_bytes)
-
-                      print(f"Created {filename}", flush=True)
-
-                      subprocess.run(["git", "add", filename], check=True)
-
-                      changed = subprocess.run(
-                          ["git", "diff", "--cached", "--quiet"]
-                      )
-
-                      if changed.returncode == 1:
-                          subprocess.run(
-                              ["git", "commit", "-m",
-                               f"Save voiceover scene {index}"],
-                              check=True
-                          )
-                          subprocess.run(
-                              ["git", "push", "origin", "HEAD"],
-                              check=True
-                          )
-                          print(f"Scene {index} saved to GitHub", flush=True)
-
-                      elif changed.returncode != 0:
-                          raise RuntimeError("Git status check failed")
-
-                      success = True
-                      break
-
-                  except urllib.error.HTTPError as error:
-                      error_body = error.read().decode(
-                          "utf-8", errors="replace"
-                      )
-
-                      print(f"Gemini HTTP Error: {error.code}", flush=True)
-                      print(error_body, flush=True)
-
-                      if error.code == 429:
-                          raise RuntimeError(
-                              "Gemini quota/rate limit reached. "
-                              "This run has stopped. Already generated "
-                              "scenes have been saved to GitHub. "
-                              "Run again later."
-                          )
-
-                      if error.code not in (500, 502, 503, 504):
-                          raise
-
-                      if attempt == 3:
-                          raise
-
-                      time.sleep(30 * attempt)
-
-              if not success:
-                  raise RuntimeError(f"Scene {index} failed")
-
-              if index < 12:
-                  print("Waiting 45 seconds...", flush=True)
-                  time.sleep(45)
-
-          print("SUCCESS: All 12 voiceovers are ready!", flush=True)
+          print("All 6 voiceovers completed.")
           PY
 
-      - name: Upload Voiceover Backup
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: untold-india-voiceovers
-          path: voiceovers/*.wav
-          if-no-files-found: warn
-          retention-days: 7
+      - name: Save voiceovers to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add voiceovers/
+
+          if git diff --cached --quiet; then
+            echo "No new voiceovers to save."
+          else
+            git commit -m "Generate 6 scene voiceovers"
+            git push
+          fi
