@@ -57,3 +57,5 @@ Scene 11: File:Landscape at Rohtasgarh, Bihar. Coloured aquatint by Thomas Wellc
 Creator: <bdi><a href="https://en.wikipedia.org/wiki/en:Thomas_Daniell" class="extiw" title="w:en:Thomas Daniell"><span title="English landscape painter (1749-1840)">Thomas Daniell</span></a></bdi>
 License: Public domain
 Source: https://commons.wikimedia.org/wiki/File:Landscape_at_Rohtasgarh,_Bihar._Coloured_aquatint_by_Thomas_Wellcome_V0050464.jpg
+
+Scene 12: File:Interiors of Rohtasgarh Fort located in the Son River valley, in the small town of Rohtas in Bihar, India.64.jpg | Source: https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/Interiors_of_Rohtasgarh_Fort_located_in_the_Son_River_valley%2C_in_the_small_town_of_Rohtas_in_Bihar%2C_India.64.jpg/1920px-Interiors_of_Rohtasgarh_Fort_located_in_the_Son_River_valley%2C_in_the_small_town_of_Rohtas_in_Bihar%2C_India.64.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail
