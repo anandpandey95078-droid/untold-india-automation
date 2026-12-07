@@ -19,16 +19,17 @@ jobs:
         run: |
           python -m pip install requests pillow
 
-      - name: Download 12 free-licensed visuals
+      - name: Download visuals with retry
         run: |
           python - <<'PY'
           import os
           import io
+          import time
           import requests
           from PIL import Image
 
           scenes = [
-              "Rohtasgarh Fort Bihar aerial view",
+              "Rohtasgarh Fort Bihar",
               "Rohtasgarh Fort Kaimur Bihar",
               "Ancient Indian fort ruins",
               "Sher Shah Suri historical portrait",
@@ -37,20 +38,52 @@ jobs:
               "Raja Man Singh historical portrait",
               "Hathiya Pol Rohtasgarh Fort",
               "Rohtasgarh Fort ancient ruins",
-              "Ancient Indian fort stone tunnel",
+              "Ancient Indian fort stone architecture",
               "Rohtasgarh Fort Bihar landscape",
               "Rohtasgarh Fort sunset"
           ]
 
           os.makedirs("visuals", exist_ok=True)
 
-          headers = {
-              "User-Agent": "UntoldIndiaAutomation/1.0"
-          }
+          session = requests.Session()
+          session.headers.update({
+              "User-Agent": "UntoldIndiaAutomation/1.0 (GitHub Actions)"
+          })
 
           attribution = []
 
+          def get_with_retry(url, params=None, timeout=60):
+              for attempt in range(5):
+                  try:
+                      response = session.get(
+                          url,
+                          params=params,
+                          timeout=timeout
+                      )
+
+                      if response.status_code == 429:
+                          wait = 10 * (attempt + 1)
+                          print(f"Rate limit. Waiting {wait} seconds...")
+                          time.sleep(wait)
+                          continue
+
+                      response.raise_for_status()
+                      return response
+
+                  except requests.RequestException as error:
+                      print(f"Attempt {attempt + 1}/5 failed: {error}")
+                      if attempt < 4:
+                          time.sleep(10 * (attempt + 1))
+
+              return None
+
           for i, query in enumerate(scenes, 1):
+              output = f"visuals/scene_{i:02d}.jpg"
+
+              if os.path.exists(output):
+                  print(f"Already exists, skipping Scene {i}")
+                  continue
+
               print(f"Searching Scene {i}: {query}")
 
               params = {
@@ -65,15 +98,16 @@ jobs:
                   "format": "json"
               }
 
-              response = requests.get(
+              api_response = get_with_retry(
                   "https://commons.wikimedia.org/w/api.php",
-                  params=params,
-                  headers=headers,
-                  timeout=30
+                  params=params
               )
-              response.raise_for_status()
 
-              pages = response.json().get(
+              if not api_response:
+                  print(f"WARNING: Search failed for Scene {i}")
+                  continue
+
+              pages = api_response.json().get(
                   "query", {}
               ).get("pages", {})
 
@@ -93,23 +127,25 @@ jobs:
 
               page, info, url = selected
 
-              image_response = requests.get(
-                  url,
-                  headers=headers,
-                  timeout=60
-              )
-              image_response.raise_for_status()
+              image_response = get_with_retry(url)
 
-              image = Image.open(
-                  io.BytesIO(image_response.content)
-              ).convert("RGB")
+              if not image_response:
+                  print(f"WARNING: Download failed for Scene {i}")
+                  continue
 
-              image.save(
-                  f"visuals/scene_{i:02d}.jpg",
-                  quality=90
-              )
+              try:
+                  image = Image.open(
+                      io.BytesIO(image_response.content)
+                  ).convert("RGB")
+
+                  image.save(output, quality=90)
+
+              except Exception as error:
+                  print(f"Invalid image for Scene {i}: {error}")
+                  continue
 
               metadata = info.get("extmetadata", {})
+
               artist = metadata.get(
                   "Artist", {}
               ).get("value", "Unknown")
@@ -118,14 +154,19 @@ jobs:
                   "LicenseShortName", {}
               ).get("value", "Check original page")
 
+              source_url = page.get(
+                  "imageinfo", [{}]
+              )[0].get("descriptionurl", "")
+
               attribution.append(
                   f"Scene {i}: {page['title']}\n"
                   f"Creator: {artist}\n"
                   f"License: {license_name}\n"
-                  f"Source: {page.get('title', '')}\n"
+                  f"Source: {source_url}\n"
               )
 
               print(f"Downloaded Scene {i}")
+              time.sleep(5)
 
           with open(
               "visuals/attribution.txt",
@@ -134,7 +175,12 @@ jobs:
           ) as f:
               f.write("\n".join(attribution))
 
-          print("Visual download process completed.")
+          total = len([
+              f for f in os.listdir("visuals")
+              if f.startswith("scene_") and f.endswith(".jpg")
+          ])
+
+          print(f"Total scene images available: {total}/12")
           PY
 
       - name: Save visuals to GitHub
