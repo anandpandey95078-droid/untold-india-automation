@@ -1,0 +1,147 @@
+
+name: Generate 6 AI Images - Untold India
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-images:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          python -m pip install requests pillow
+
+      - name: Generate 6 AI Images
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import base64
+          import requests
+          from io import BytesIO
+          from PIL import Image
+
+          os.makedirs("ai_visuals", exist_ok=True)
+
+          with open("final_script.md", encoding="utf-8") as f:
+              script = f.read()
+
+          scenes = re.findall(
+              r"Visual Prompt:\s*(.+)",
+              script
+          )
+
+          if len(scenes) != 6:
+              raise ValueError(
+                  f"Expected 6 visual prompts, found {len(scenes)}"
+              )
+
+          api_key = os.environ["GEMINI_API_KEY"]
+
+          url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+
+          headers = {
+              "x-goog-api-key": api_key,
+              "Content-Type": "application/json"
+          }
+
+          for i, prompt in enumerate(scenes, 1):
+
+              output = f"ai_visuals/scene_{i:02d}.jpg"
+
+              if os.path.exists(output):
+                  print(f"Skipping existing image: Scene {i}")
+                  continue
+
+              print(f"Generating AI Image {i}/6")
+
+              full_prompt = (
+                  "Create one photorealistic cinematic historical documentary "
+                  "image for an Indian history short video. "
+                  "Vertical portrait composition, 9:16 aspect ratio. "
+                  "Highly detailed, realistic lighting, natural textures. "
+                  "No text, no captions, no watermark, no logos. "
+                  "Keep the main subject clearly visible. "
+                  "Do not create a collage or multiple panels. "
+                  "Scene description: " + prompt
+              )
+
+              payload = {
+                  "model": "gemini-3.1-flash-image",
+                  "input": full_prompt,
+                  "response_format": [
+                      {"type": "text"},
+                      {
+                          "type": "image",
+                          "mime_type": "image/jpeg",
+                          "aspect_ratio": "9:16",
+                          "image_size": "1K"
+                      }
+                  ]
+              }
+
+              response = requests.post(
+                  url,
+                  headers=headers,
+                  json=payload,
+                  timeout=300
+              )
+
+              if not response.ok:
+                  print("API response:", response.text[:2000])
+                  response.raise_for_status()
+
+              data = response.json()
+              image_data = None
+
+              for step in data.get("steps", []):
+                  if step.get("type") == "model_output":
+                      for part in step.get("content", []):
+                          if part.get("type") == "image":
+                              image_data = part.get("data")
+                              if image_data:
+                                  break
+                  if image_data:
+                      break
+
+              if not image_data:
+                  raise RuntimeError(
+                      f"No image returned for Scene {i}"
+                  )
+
+              image_bytes = base64.b64decode(image_data)
+
+              image = Image.open(
+                  BytesIO(image_bytes)
+              ).convert("RGB")
+
+              image.save(output, "JPEG", quality=95)
+
+              print(f"Saved: {output}")
+
+          print("SUCCESS: AI image generation completed.")
+          PY
+
+      - name: Save AI Images to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add ai_visuals/
+
+          if git diff --cached --quiet; then
+            echo "No new AI images to save."
+          else
+            git commit -m "Generate 6 AI visuals for Untold India"
+            git push
+          fi
