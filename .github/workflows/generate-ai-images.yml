@@ -27,6 +27,7 @@ jobs:
           import os
           import re
           import base64
+          import time
           import requests
           from io import BytesIO
           from PIL import Image
@@ -42,13 +43,16 @@ jobs:
           )
 
           if len(scenes) != 6:
-              raise ValueError(
+              raise SystemExit(
                   f"Expected 6 visual prompts, found {len(scenes)}"
               )
 
           api_key = os.environ["GEMINI_API_KEY"]
 
-          url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+          url = (
+              "https://generativelanguage.googleapis.com/"
+              "v1beta/interactions"
+          )
 
           headers = {
               "x-goog-api-key": api_key,
@@ -66,28 +70,24 @@ jobs:
               print(f"Generating AI Image {i}/6")
 
               full_prompt = (
-                  "Create one photorealistic cinematic historical documentary "
-                  "image for an Indian history short video. "
+                  "Create one photorealistic cinematic historical "
+                  "documentary photograph for an Indian history Reel. "
                   "Vertical portrait composition, 9:16 aspect ratio. "
-                  "Highly detailed, realistic lighting, natural textures. "
+                  "Realistic Indian architecture, natural textures, "
+                  "cinematic lighting and historically appropriate details. "
                   "No text, no captions, no watermark, no logos. "
-                  "Keep the main subject clearly visible. "
-                  "Do not create a collage or multiple panels. "
+                  "No collage or multiple panels. "
                   "Scene description: " + prompt
               )
 
               payload = {
                   "model": "gemini-3.1-flash-image",
                   "input": full_prompt,
-                  "response_format": [
-                      {"type": "text"},
-                      {
-                          "type": "image",
-                          "mime_type": "image/jpeg",
-                          "aspect_ratio": "9:16",
-                          "image_size": "1K"
-                      }
-                  ]
+                  "response_format": {
+                      "type": "image",
+                      "aspect_ratio": "9:16",
+                      "image_size": "1K"
+                  }
               }
 
               response = requests.post(
@@ -98,10 +98,11 @@ jobs:
               )
 
               if not response.ok:
-                  print("API response:", response.text[:2000])
+                  print("API error:", response.text[:2000])
                   response.raise_for_status()
 
               data = response.json()
+
               image_data = None
 
               for step in data.get("steps", []):
@@ -115,7 +116,8 @@ jobs:
                       break
 
               if not image_data:
-                  raise RuntimeError(
+                  print("Response:", str(data)[:2000])
+                  raise SystemExit(
                       f"No image returned for Scene {i}"
                   )
 
@@ -125,12 +127,35 @@ jobs:
                   BytesIO(image_bytes)
               ).convert("RGB")
 
-              image.save(output, "JPEG", quality=95)
+              image.save(
+                  output,
+                  "JPEG",
+                  quality=95
+              )
 
-              print(f"Saved: {output}")
+              print(
+                  f"SUCCESS: {output} "
+                  f"({image.width}x{image.height})"
+              )
 
-          print("SUCCESS: AI image generation completed.")
+              if i < 6:
+                  time.sleep(3)
+
+          print("SUCCESS: All 6 AI images are ready.")
           PY
+
+      - name: Verify all 6 images
+        run: |
+          for n in 1 2 3 4 5 6; do
+            i=$(printf "%02d" "$n")
+
+            test -s "ai_visuals/scene_${i}.jpg" || {
+              echo "Missing image: scene_${i}.jpg"
+              exit 1
+            }
+          done
+
+          echo "All 6 AI images verified."
 
       - name: Save AI Images to GitHub
         run: |
