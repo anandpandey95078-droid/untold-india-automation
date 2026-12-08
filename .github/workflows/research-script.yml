@@ -31,14 +31,18 @@ jobs:
 
           python - <<'PY'
           import os
+          import re
           import requests
           from pathlib import Path
 
-          api_key = os.environ["GEMINI_API_KEY"].strip()
-          topic = os.environ["TOPIC"].strip()
+          api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+          topic = os.environ.get("TOPIC", "").strip()
 
           if not api_key:
-              raise SystemExit("GEMINI_API_KEY is missing.")
+              raise SystemExit("ERROR: GEMINI_API_KEY secret is missing.")
+
+          if not topic:
+              raise SystemExit("ERROR: Reel topic is empty.")
 
           research = """
           VERIFIED RESEARCH NOTES: 26/11 MUMBAI TERROR ATTACKS
@@ -78,16 +82,17 @@ jobs:
 
           STRICT RULES:
           1. Exactly 6 scenes.
-          2. Total spoken narration must be suitable for a 30-second Reel.
-          3. Each Voice-over must be short and natural Hindi.
+          2. Total spoken narration must fit a 30-second Reel.
+          3. Each Voice-over must be short, natural Hindi.
           4. Every scene must have one detailed English Visual Prompt.
           5. Visuals should look like respectful historical documentary
              photography, not graphic or sensational content.
           6. Do not invent dates, quotes, facts or eyewitness accounts.
-          7. No operational details of the attack.
-          8. End with a respectful tribute and Untold India follow request.
+          7. Do not include operational details of any attack.
+          8. End with a respectful closing and Untold India follow request.
           9. Output only the requested Markdown format.
-          10. Keep every voice-over concise enough for the 30-second limit.
+          10. Do not add extra scenes or explanations.
+          11. Keep every voice-over concise.
 
           REQUIRED FORMAT:
 
@@ -97,13 +102,19 @@ jobs:
           Voice-over: Hindi narration
           Visual Prompt: English visual description
 
-          Repeat exactly through Scene 6.
+          Scene 2
+          Voice-over: Hindi narration
+          Visual Prompt: English visual description
+
+          Continue in exactly the same format through Scene 6.
           """
 
           url = (
               "https://generativelanguage.googleapis.com/"
-              "v1beta/models/gemini-2.5-flash:generateContent"
+              "v1beta/models/gemini-3.5-flash-lite:generateContent"
           )
+
+          print("Generating script with Gemini 3.5 Flash-Lite...")
 
           response = requests.post(
               url,
@@ -112,11 +123,14 @@ jobs:
                   "x-goog-api-key": api_key
               },
               json={
-                  "contents": [{
-                      "parts": [{"text": prompt}]
-                  }],
+                  "contents": [
+                      {
+                          "parts": [
+                              {"text": prompt}
+                          ]
+                      }
+                  ],
                   "generationConfig": {
-                      "temperature": 0.4,
                       "maxOutputTokens": 3500
                   }
               },
@@ -126,7 +140,7 @@ jobs:
           if not response.ok:
               raise SystemExit(
                   f"Gemini API error {response.status_code}: "
-                  f"{response.text[:1500]}"
+                  f"{response.text[:2000]}"
               )
 
           data = response.json()
@@ -135,24 +149,42 @@ jobs:
               script = data["candidates"][0]["content"]["parts"][0]["text"]
           except (KeyError, IndexError, TypeError):
               raise SystemExit(
-                  f"Gemini returned no script: {str(data)[:1500]}"
+                  "Gemini returned no usable script: "
+                  + str(data)[:2000]
               )
 
-          import re
+          script = script.strip()
 
-          scenes = re.findall(r"(?m)^Scene\s+\d+", script)
-          voiceovers = re.findall(r"(?m)^Voice-over:\s*(.+)$", script)
-          visuals = re.findall(r"(?m)^Visual Prompt:\s*(.+)$", script)
+          scenes = re.findall(
+              r"(?im)^Scene\s+\d+\s*$",
+              script
+          )
 
-          if len(scenes) != 6 or len(voiceovers) != 6 or len(visuals) != 6:
+          voiceovers = re.findall(
+              r"(?im)^Voice-over:\s*(.+)$",
+              script
+          )
+
+          visuals = re.findall(
+              r"(?im)^Visual Prompt:\s*(.+)$",
+              script
+          )
+
+          if (
+              len(scenes) != 6
+              or len(voiceovers) != 6
+              or len(visuals) != 6
+          ):
               raise SystemExit(
-                  "Invalid script: expected exactly 6 scenes, "
-                  f"6 voiceovers and 6 visual prompts. "
-                  f"Found {len(scenes)}, {len(voiceovers)}, {len(visuals)}."
+                  "Invalid script format. Expected exactly 6 scenes, "
+                  "6 voice-overs and 6 visual prompts. "
+                  f"Found: {len(scenes)} scenes, "
+                  f"{len(voiceovers)} voice-overs, "
+                  f"{len(visuals)} visual prompts."
               )
 
           Path("final_script.md").write_text(
-              script.strip() + "\n",
+              script + "\n",
               encoding="utf-8"
           )
 
@@ -164,7 +196,8 @@ jobs:
           )
 
           print("SUCCESS: Six-scene Hindi script generated.")
-          print("Saved final_script.md and research_notes.md")
+          print("Saved final_script.md")
+          print("Saved research_notes.md")
           PY
 
       - name: Commit generated script
