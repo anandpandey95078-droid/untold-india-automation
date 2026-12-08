@@ -49,13 +49,13 @@ jobs:
               raise SystemExit("ERROR: Cloudflare secrets are missing.")
 
           def fetch(url):
-              req = urllib.request.Request(
+              request = urllib.request.Request(
                   url,
                   headers={
-                      "User-Agent": "UntoldIndiaResearch/1.0"
+                      "User-Agent": "UntoldIndiaResearchBot/1.0"
                   }
               )
-              with urllib.request.urlopen(req, timeout=30) as response:
+              with urllib.request.urlopen(request, timeout=30) as response:
                   return response.read().decode(
                       "utf-8", errors="replace"
                   )
@@ -114,12 +114,12 @@ jobs:
                           })
 
                   except Exception as error:
-                      print("Article skipped:", title, str(error))
+                      print("Wikipedia article skipped:", str(error))
 
           except Exception as error:
               print("Wikipedia search unavailable:", str(error))
 
-          # Google News RSS
+          # Google News RSS search
           print("STEP 2: Collecting news references...")
 
           news_url = (
@@ -156,16 +156,16 @@ jobs:
                       })
 
           except Exception as error:
-              print("News RSS unavailable:", str(error))
+              print("Google News RSS unavailable:", str(error))
 
-          # Remove duplicate URLs
-          unique = {}
+          # Remove duplicate source URLs
+          unique_sources = {}
 
           for source in sources:
-              if source["url"]:
-                  unique[source["url"]] = source
+              if source.get("url"):
+                  unique_sources[source["url"]] = source
 
-          sources = list(unique.values())
+          sources = list(unique_sources.values())
 
           if not sources:
               raise SystemExit(
@@ -176,15 +176,15 @@ jobs:
           print("Research sources collected:", len(sources))
 
           research_text = "\n\n".join(
-              "SOURCE: " + s["title"]
-              + "\nURL: " + s["url"]
-              + "\nINFORMATION: " + s["text"]
-              for s in sources
+              "SOURCE: " + source["title"]
+              + "\nURL: " + source["url"]
+              + "\nINFORMATION: " + source["text"]
+              for source in sources
           )
 
-          # AI script instructions
+          # Script generation prompt
           prompt = f"""
-          You are the professional Hindi documentary scriptwriter
+          You are a professional Hindi documentary scriptwriter
           for the Indian history channel Untold India.
 
           TOPIC: {topic}
@@ -192,60 +192,59 @@ jobs:
           RESEARCH MATERIAL:
           {research_text[:20000]}
 
-          YOUR TASK:
-          Write one factual Hindi documentary Reel script
-          of approximately 30 seconds.
+          TASK:
+          Write a factual Hindi voice-over script for a
+          documentary Reel of approximately 30 seconds.
 
-          STRICT RULES:
+          STRICT INSTRUCTIONS:
 
-          1. Create exactly SIX scenes.
-          2. Write simple and natural Hindi voice-over.
-          3. Keep every voice-over short and suitable for narration.
-          4. Use only facts supported by the research material.
-          5. Never invent dates, names, numbers or events.
-          6. Avoid unsupported claims and speculation.
-          7. Write every visual prompt in English.
-          8. Visual prompts must be respectful and documentary-style.
-          9. Do not include email, biography, signature,
-             introduction, conclusion outside the six scenes,
-             placeholders or explanations.
-          10. Do not write anything after Scene 6 Visual Prompt.
-          11. Do not add a note, disclaimer or sign-off.
-          12. For terrorist attacks, do not describe exact attack
-              timings, entry points, attacker movements, positions,
-              weapons or operational sequences.
-          13. Focus on historical context, public impact,
-              response, remembrance and prevention.
-          14. Avoid sensationalism.
-          15. Do not ask the user questions.
+          - Generate exactly 6 scenes.
+          - Use simple, natural Hindi for voice-over.
+          - Keep each voice-over very short.
+          - Use only facts supported by the supplied research.
+          - Do not invent names, dates, numbers or events.
+          - If a fact is uncertain, leave it out.
+          - Every visual prompt must be in English.
+          - Visuals must be respectful and documentary-style.
+          - Do not include introductions or conclusions outside
+            the six scenes.
+          - Do not include notes, explanations, email signatures,
+            biographies, placeholders or questions.
+          - Do not write anything after Scene 6 Visual Prompt.
+          - For terrorist attacks, do not describe exact attack
+            timings, entry points, attacker movements, positions,
+            weapons or operational sequences.
+          - Focus on historical context, public impact,
+            response, remembrance and prevention.
+          - Avoid sensationalism.
 
-          REQUIRED OUTPUT FORMAT:
+          OUTPUT FORMAT MUST BE EXACTLY:
 
           Scene 1
-          Voice-over: Hindi sentence.
-          Visual Prompt: English documentary image description.
+          Voice-over: Hindi narration.
+          Visual Prompt: English visual description.
 
           Scene 2
-          Voice-over: Hindi sentence.
-          Visual Prompt: English documentary image description.
+          Voice-over: Hindi narration.
+          Visual Prompt: English visual description.
 
           Scene 3
-          Voice-over: Hindi sentence.
-          Visual Prompt: English documentary image description.
+          Voice-over: Hindi narration.
+          Visual Prompt: English visual description.
 
           Scene 4
-          Voice-over: Hindi sentence.
-          Visual Prompt: English documentary image description.
+          Voice-over: Hindi narration.
+          Visual Prompt: English visual description.
 
           Scene 5
-          Voice-over: Hindi sentence.
-          Visual Prompt: English documentary image description.
+          Voice-over: Hindi narration.
+          Visual Prompt: English visual description.
 
           Scene 6
-          Voice-over: Hindi sentence.
-          Visual Prompt: English documentary image description.
+          Voice-over: Hindi narration.
+          Visual Prompt: English visual description.
 
-          OUTPUT ONLY THESE SIX SCENES.
+          Return only these six scenes.
           """
 
           print("STEP 3: Generating Hindi script...")
@@ -294,84 +293,158 @@ jobs:
                   + json.dumps(ai_data.get("errors", []))
               )
 
-          script = ai_data.get(
-              "result", {}
-          ).get("response", "").strip()
-
-          if not script:
-              raise SystemExit("ERROR: AI returned an empty script.")
-
-          # Extract only the six scene sections.
-          heading_pattern = re.compile(
-              r"(?im)^\s*Scene\s+(\d+)\s*:?\s*$"
+          script = (
+              ai_data.get("result", {})
+              .get("response", "")
+              .strip()
           )
 
-          headings = list(heading_pattern.finditer(script))
+          if not script:
+              raise SystemExit("ERROR: AI returned an empty response.")
+
+          print("STEP 4: Validating AI output...")
+
+          # Remove optional Markdown code fences.
+          script = re.sub(
+              r"^\s*```(?:text|markdown)?\s*",
+              "",
+              script,
+              flags=re.IGNORECASE
+          )
+          script = re.sub(r"\s*```\s*$", "", script)
+
+          lines = script.splitlines()
+
+          def clean_line(line):
+              line = line.strip()
+              line = re.sub(r"^#{1,6}\s*", "", line)
+              line = re.sub(r"^[-*]\s*", "", line)
+              line = line.strip("*_` ")
+              return line.strip()
+
+          # Accept Scene 1, **Scene 1**, ### Scene 1,
+          # Scene 1: and Hindi दृश्य 1.
+          heading_pattern = re.compile(
+              r"^(?:scene|दृश्य)\s*([1-6])"
+              r"(?:\s*[:\-–]\s*)?$",
+              re.IGNORECASE
+          )
+
+          headings = []
+
+          for line_index, line in enumerate(lines):
+              normalized = clean_line(line)
+              match = heading_pattern.fullmatch(normalized)
+
+              if match:
+                  headings.append((
+                      line_index,
+                      int(match.group(1))
+                  ))
+
+          # If the AI uses numbered scene headings, try
+          # recognizing "1. Scene 1" and "1) Scene 1".
+          if len(headings) != 6:
+              headings = []
+
+              for line_index, line in enumerate(lines):
+                  normalized = clean_line(line)
+                  match = re.fullmatch(
+                      r"(?:\d+[.)]\s*)?"
+                      r"(?:scene|दृश्य)\s*([1-6])\s*:?",
+                      normalized,
+                      re.IGNORECASE
+                  )
+
+                  if match:
+                      headings.append((
+                          line_index,
+                          int(match.group(1))
+                      ))
 
           if len(headings) != 6:
+              print("AI OUTPUT DEBUG:")
+              print(script[:6000])
               raise SystemExit(
-                  "ERROR: AI must generate exactly 6 scene headings. "
-                  f"Found: {len(headings)}. Script not saved."
+                  "ERROR: Expected 6 scene headings, found "
+                  + str(len(headings))
+                  + ". Existing final_script.md was not changed."
               )
 
-          scene_numbers = [
-              int(match.group(1)) for match in headings
-          ]
+          numbers = [number for _, number in headings]
 
-          if scene_numbers != [1, 2, 3, 4, 5, 6]:
+          if numbers != [1, 2, 3, 4, 5, 6]:
               raise SystemExit(
-                  "ERROR: Scene numbering is incorrect. "
-                  "Script not saved."
+                  "ERROR: Scene numbers must be 1 to 6 in order. "
+                  "Existing script was not changed."
               )
 
           clean_scenes = []
 
-          for index, match in enumerate(headings):
-              start = match.end()
+          for index, (start, scene_number) in enumerate(headings):
 
               if index + 1 < len(headings):
-                  end = headings[index + 1].start()
+                  end = headings[index + 1][0]
               else:
-                  end = len(script)
+                  end = len(lines)
 
-              block = script[start:end]
+              block_lines = lines[start + 1:end]
 
-              voice = re.search(
-                  r"(?im)^\s*Voice-over\s*:\s*(.+?)\s*$",
-                  block
-              )
+              voice_text = ""
+              visual_text = ""
 
-              visual = re.search(
-                  r"(?im)^\s*Visual Prompt\s*:\s*(.+?)\s*$",
-                  block
-              )
+              for line in block_lines:
+                  normalized = clean_line(line)
 
-              if not voice or not visual:
-                  raise SystemExit(
-                      f"ERROR: Scene {index + 1} is incomplete. "
-                      "Script not saved."
+                  voice_match = re.match(
+                      r"^voice[\s-]*over"
+                      r"(?:\s*\([^)]*\))?\s*:\s*(.*)$",
+                      normalized,
+                      re.IGNORECASE
                   )
 
-              voice_text = voice.group(1).strip()
-              visual_text = visual.group(1).strip()
+                  visual_match = re.match(
+                      r"^visual\s*prompt\s*:\s*(.*)$",
+                      normalized,
+                      re.IGNORECASE
+                  )
+
+                  if voice_match:
+                      voice_text = voice_match.group(1).strip()
+
+                  elif visual_match:
+                      visual_text = visual_match.group(1).strip()
 
               if not voice_text or not visual_text:
+                  print("DEBUG: Incomplete scene", scene_number)
+                  print("\n".join(block_lines))
                   raise SystemExit(
-                      f"ERROR: Scene {index + 1} has empty content."
+                      f"ERROR: Scene {scene_number} is incomplete. "
+                      "Existing script was not changed."
                   )
 
-              if "[your" in voice_text.lower() or "[your" in visual_text.lower():
+              placeholder_pattern = re.compile(
+                  r"\[your\s+"
+                  r"(name|email|phone|address|website|profile|"
+                  r"linkedin|portfolio|bio|expertise)",
+                  re.IGNORECASE
+              )
+
+              if placeholder_pattern.search(
+                  voice_text + " " + visual_text
+              ):
                   raise SystemExit(
-                      "ERROR: Placeholder text detected. Script not saved."
+                      "ERROR: Placeholder detected. "
+                      "Existing script was not changed."
                   )
 
               clean_scenes.append(
-                  f"Scene {index + 1}\n"
+                  f"Scene {scene_number}\n"
                   f"Voice-over: {voice_text}\n"
                   f"Visual Prompt: {visual_text}"
               )
 
-          # Build a clean file without AI notes or sign-offs.
+          # Create final file only after all validation succeeds.
           final_script = (
               f"# {topic} – 30 Second Reel\n\n"
               + "\n\n".join(clean_scenes)
@@ -383,17 +456,17 @@ jobs:
           ) as file:
               file.write(final_script)
 
-          # Save research references separately.
+          # Save source references separately.
           with open(
               "research_notes.md", "w", encoding="utf-8"
           ) as file:
+
               file.write("# Research Notes\n\n")
               file.write(f"Topic: {topic}\n\n")
-
               file.write(
-                  "Note: These are collected public references. "
-                  "News RSS headlines and Wikipedia extracts are "
-                  "not independent verification of every claim. "
+                  "Research references collected from Wikipedia "
+                  "search and Google News RSS. These references "
+                  "are not independent verification of every claim. "
                   "Check important historical facts before publishing.\n\n"
               )
 
@@ -408,10 +481,10 @@ jobs:
                       source["text"][:1500] + "\n\n"
                   )
 
-          print("SUCCESS: final_script.md created.")
-          print("SUCCESS: research_notes.md created.")
-          print("SUCCESS: Exactly 6 clean scenes validated.")
-          print("Extra AI text excluded.")
+          print("SUCCESS: final_script.md updated.")
+          print("SUCCESS: research_notes.md updated.")
+          print("SUCCESS: Exactly 6 scenes validated.")
+          print("SUCCESS: Extra AI notes excluded.")
 
           PY
 
