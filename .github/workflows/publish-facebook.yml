@@ -118,10 +118,15 @@ jobs:
             --data-urlencode "video_state=PUBLISHED" \
             --data-urlencode "description=${CAPTION}")
 
-          if [ "$RESPONSE" != "true" ]; then
-            echo "Facebook did not confirm publishing."
+          SUCCESS=$(echo "$RESPONSE" | jq -r '.success // false')
+          POST_ID=$(echo "$RESPONSE" | jq -r '.post_id // empty')
+
+          if [ "$SUCCESS" != "true" ] || [ -z "$POST_ID" ]; then
+            echo "Facebook publishing failed."
             echo "$RESPONSE"
             exit 1
           fi
 
-          echo "Facebook confirmed the publishing request."
+          echo "Facebook accepted the Reel."
+          echo "Post ID: $POST_ID"
+          echo "Video is processing on Facebook."
