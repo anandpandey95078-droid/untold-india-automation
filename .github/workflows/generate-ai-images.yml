@@ -19,9 +19,10 @@ jobs:
         run: |
           python -m pip install requests pillow
 
-      - name: Generate 6 AI Images
+      - name: Generate 6 AI Images with Cloudflare
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           python - <<'PY'
           import os
@@ -30,7 +31,7 @@ jobs:
           import time
           import requests
           from io import BytesIO
-          from PIL import Image
+          from PIL import Image, ImageOps
 
           os.makedirs("ai_visuals", exist_ok=True)
 
@@ -47,15 +48,20 @@ jobs:
                   f"Expected 6 visual prompts, found {len(scenes)}"
               )
 
-          api_key = os.environ["GEMINI_API_KEY"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          account_id = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+
+          if not token or not account_id:
+              raise SystemExit("Cloudflare secrets are missing.")
 
           url = (
-              "https://generativelanguage.googleapis.com/"
-              "v1beta/interactions"
+              f"https://api.cloudflare.com/client/v4/accounts/"
+              f"{account_id}/ai/run/"
+              "@cf/black-forest-labs/flux-1-schnell"
           )
 
           headers = {
-              "x-goog-api-key": api_key,
+              "Authorization": f"Bearer {token}",
               "Content-Type": "application/json"
           }
 
@@ -64,30 +70,33 @@ jobs:
               output = f"ai_visuals/scene_{i:02d}.jpg"
 
               if os.path.exists(output):
-                  print(f"Skipping existing image: Scene {i}")
-                  continue
+                  try:
+                      with Image.open(output) as existing:
+                          existing.verify()
+                      print(f"Skipping existing image: Scene {i}")
+                      continue
+                  except Exception:
+                      print(f"Replacing invalid image: Scene {i}")
+                      os.remove(output)
 
               print(f"Generating AI Image {i}/6")
 
               full_prompt = (
                   "Create one photorealistic cinematic historical "
-                  "documentary photograph for an Indian history Reel. "
-                  "Vertical portrait composition, 9:16 aspect ratio. "
-                  "Realistic Indian architecture, natural textures, "
-                  "cinematic lighting and historically appropriate details. "
-                  "No text, no captions, no watermark, no logos. "
-                  "No collage or multiple panels. "
-                  "Scene description: " + prompt
+                  "documentary image of India. Vertical portrait "
+                  "composition, 9:16 aspect ratio. Show the main "
+                  "subject clearly, realistic Indian architecture, "
+                  "natural textures, detailed environment, cinematic "
+                  "lighting, historically appropriate details. "
+                  "No text, captions, watermark, logos, collage "
+                  "or multiple panels. Scene: " + prompt
               )
 
               payload = {
-                  "model": "gemini-3.1-flash-image",
-                  "input": full_prompt,
-                  "response_format": {
-                      "type": "image",
-                      "aspect_ratio": "9:16",
-                      "image_size": "1K"
-                  }
+                  "prompt": full_prompt[:2048],
+                  "steps": 4,
+                  "width": 576,
+                  "height": 1024
               }
 
               response = requests.post(
@@ -98,25 +107,18 @@ jobs:
               )
 
               if not response.ok:
-                  print("API error:", response.text[:2000])
+                  print("Cloudflare API error:", response.text[:2000])
                   response.raise_for_status()
 
               data = response.json()
 
-              image_data = None
-
-              for step in data.get("steps", []):
-                  if step.get("type") == "model_output":
-                      for part in step.get("content", []):
-                          if part.get("type") == "image":
-                              image_data = part.get("data")
-                              if image_data:
-                                  break
-                  if image_data:
-                      break
+              image_data = (
+                  data.get("result", {}).get("image")
+                  or data.get("image")
+              )
 
               if not image_data:
-                  print("Response:", str(data)[:2000])
+                  print("Unexpected API response:", str(data)[:2000])
                   raise SystemExit(
                       f"No image returned for Scene {i}"
                   )
@@ -127,10 +129,17 @@ jobs:
                   BytesIO(image_bytes)
               ).convert("RGB")
 
+              image = ImageOps.fit(
+                  image,
+                  (1080, 1920),
+                  method=Image.Resampling.LANCZOS
+              )
+
               image.save(
                   output,
                   "JPEG",
-                  quality=95
+                  quality=92,
+                  optimize=True
               )
 
               print(
@@ -153,6 +162,8 @@ jobs:
               echo "Missing image: scene_${i}.jpg"
               exit 1
             }
+
+            python -c "from PIL import Image; im=Image.open('ai_visuals/scene_${i}.jpg'); im.verify()"
           done
 
           echo "All 6 AI images verified."
