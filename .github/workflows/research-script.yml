@@ -1,0 +1,182 @@
+
+name: Untold India AI Research and Script
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Enter the Reel topic"
+        required: true
+        default: "26/11 Mumbai Terror Attacks - 2008"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  generate-script:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate Hindi research-based script
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ inputs.topic }}
+        run: |
+          set -euo pipefail
+          pip install requests
+
+          python - <<'PY'
+          import os
+          import requests
+          from pathlib import Path
+
+          api_key = os.environ["GEMINI_API_KEY"].strip()
+          topic = os.environ["TOPIC"].strip()
+
+          if not api_key:
+              raise SystemExit("GEMINI_API_KEY is missing.")
+
+          research = """
+          VERIFIED RESEARCH NOTES: 26/11 MUMBAI TERROR ATTACKS
+
+          - Coordinated terrorist attacks took place in Mumbai from
+            26 November to 29 November 2008.
+          - The Indian government's statement records that 10 attackers
+            belonging to Lashkar-e-Taiba were involved.
+          - Multiple public locations were targeted, including CST,
+            Leopold Cafe, Taj Hotel, Oberoi-Trident and Nariman House.
+          - The attacks involved firing, grenades and explosions.
+          - Mumbai Police, Army, Navy and NSG took part in the response.
+          - The operations ended on 29 November 2008.
+          - The Government of India reported 164 civilian and security
+            personnel deaths and 308 injured in its December 2008 statement.
+
+          PRIMARY SOURCES:
+          https://www.pib.gov.in/newsite/erelcontent.aspx?lang=2&reg=48&relid=45446
+          https://www.pib.gov.in/newsite/erelcontent.aspx?lang=2&reg=3&relid=45446
+
+          Do not invent facts. Do not describe attack entry routes,
+          exact timings, attacker movements, weapons or tactical methods.
+          Treat this as a respectful historical documentary.
+          """
+
+          prompt = f"""
+          You are the Hindi documentary scriptwriter for Untold India.
+
+          TOPIC:
+          {topic}
+
+          RESEARCH MATERIAL:
+          {research}
+
+          TASK:
+          Create a factual, respectful Hindi documentary Reel script.
+
+          STRICT RULES:
+          1. Exactly 6 scenes.
+          2. Total spoken narration must be suitable for a 30-second Reel.
+          3. Each Voice-over must be short and natural Hindi.
+          4. Every scene must have one detailed English Visual Prompt.
+          5. Visuals should look like respectful historical documentary
+             photography, not graphic or sensational content.
+          6. Do not invent dates, quotes, facts or eyewitness accounts.
+          7. No operational details of the attack.
+          8. End with a respectful tribute and Untold India follow request.
+          9. Output only the requested Markdown format.
+          10. Keep every voice-over concise enough for the 30-second limit.
+
+          REQUIRED FORMAT:
+
+          # {topic} – 30 Second Reel
+
+          Scene 1
+          Voice-over: Hindi narration
+          Visual Prompt: English visual description
+
+          Repeat exactly through Scene 6.
+          """
+
+          url = (
+              "https://generativelanguage.googleapis.com/"
+              "v1beta/models/gemini-2.5-flash:generateContent"
+          )
+
+          response = requests.post(
+              url,
+              headers={
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": api_key
+              },
+              json={
+                  "contents": [{
+                      "parts": [{"text": prompt}]
+                  }],
+                  "generationConfig": {
+                      "temperature": 0.4,
+                      "maxOutputTokens": 3500
+                  }
+              },
+              timeout=120
+          )
+
+          if not response.ok:
+              raise SystemExit(
+                  f"Gemini API error {response.status_code}: "
+                  f"{response.text[:1500]}"
+              )
+
+          data = response.json()
+
+          try:
+              script = data["candidates"][0]["content"]["parts"][0]["text"]
+          except (KeyError, IndexError, TypeError):
+              raise SystemExit(
+                  f"Gemini returned no script: {str(data)[:1500]}"
+              )
+
+          import re
+
+          scenes = re.findall(r"(?m)^Scene\s+\d+", script)
+          voiceovers = re.findall(r"(?m)^Voice-over:\s*(.+)$", script)
+          visuals = re.findall(r"(?m)^Visual Prompt:\s*(.+)$", script)
+
+          if len(scenes) != 6 or len(voiceovers) != 6 or len(visuals) != 6:
+              raise SystemExit(
+                  "Invalid script: expected exactly 6 scenes, "
+                  f"6 voiceovers and 6 visual prompts. "
+                  f"Found {len(scenes)}, {len(voiceovers)}, {len(visuals)}."
+              )
+
+          Path("final_script.md").write_text(
+              script.strip() + "\n",
+              encoding="utf-8"
+          )
+
+          Path("research_notes.md").write_text(
+              "# Research Notes\n\n"
+              f"Topic: {topic}\n\n"
+              f"{research}\n",
+              encoding="utf-8"
+          )
+
+          print("SUCCESS: Six-scene Hindi script generated.")
+          print("Saved final_script.md and research_notes.md")
+          PY
+
+      - name: Commit generated script
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add final_script.md research_notes.md
+
+          if git diff --cached --quiet; then
+            echo "No script changes to save."
+          else
+            git commit -m "Generate AI Hindi documentary script"
+            git push
+          fi
