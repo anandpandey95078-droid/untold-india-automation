@@ -15,141 +15,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python -m pip install edge-tts
+          pip install edge-tts
 
-      - name: Generate 6 Hindi Voiceovers
+      - name: Generate six Hindi voiceovers
         run: |
           python - <<'PY'
-          import os
           import re
-          import asyncio
           import subprocess
-          import edge_tts
-          import wave
+          from pathlib import Path
 
-          VOICE = "hi-IN-SwaraNeural"
-          OUTPUT_DIR = "voiceovers"
+          script = Path("final_script.md").read_text(encoding="utf-8")
+          lines = re.findall(r"Voice-over:\s*(.+)", script)
 
-          os.makedirs(OUTPUT_DIR, exist_ok=True)
+          if len(lines) != 6:
+              raise SystemExit(f"Expected 6 voiceovers, found {len(lines)}")
 
-          with open("final_script.md", encoding="utf-8") as f:
-              content = f.read()
+          output = Path("voiceovers")
+          output.mkdir(exist_ok=True)
 
-          scenes = re.findall(
-              r"Voice-over:\s*(.+)",
-              content
-          )
+          for i, text in enumerate(lines, 1):
+              mp3 = output / f"scene_{i:02d}.mp3"
+              wav = output / f"scene_{i:02d}.wav"
 
-          if len(scenes) != 6:
-              raise SystemExit(
-                  f"Expected 6 voiceovers, found {len(scenes)}"
-              )
+              subprocess.run([
+                  "edge-tts",
+                  "--voice", "hi-IN-SwaraNeural",
+                  "--text", text,
+                  "--write-media", str(mp3)
+              ], check=True)
 
-          async def generate_audio(text, output):
-              communicate = edge_tts.Communicate(
-                  text,
-                  VOICE,
-                  rate="+0%",
-                  volume="+0%"
-              )
-              await communicate.save(output)
+              subprocess.run([
+                  "ffmpeg", "-y", "-i", str(mp3),
+                  "-ac", "1", "-ar", "24000",
+                  "-c:a", "pcm_s16le", str(wav)
+              ], check=True)
 
-          for index, text in enumerate(scenes, 1):
+              mp3.unlink(missing_ok=True)
+              print(f"Generated Scene {i}: {text}")
 
-              mp3_file = (
-                  f"{OUTPUT_DIR}/scene_{index:02d}.mp3"
-              )
-
-              wav_file = (
-                  f"{OUTPUT_DIR}/scene_{index:02d}.wav"
-              )
-
-              if os.path.exists(wav_file):
-                  try:
-                      with wave.open(wav_file, "rb") as wav:
-                          if (
-                              wav.getnchannels() == 1
-                              and wav.getsampwidth() == 2
-                              and wav.getframerate() == 24000
-                              and wav.getnframes() > 0
-                          ):
-                              print(f"Skipping existing Scene {index}")
-                              continue
-                  except Exception:
-                      pass
-
-                  os.remove(wav_file)
-
-              print(f"Generating Hindi Voiceover {index}/6")
-
-              asyncio.run(
-                  generate_audio(text.strip(), mp3_file)
-              )
-
-              subprocess.run(
-                  [
-                      "ffmpeg",
-                      "-y",
-                      "-i", mp3_file,
-                      "-ac", "1",
-                      "-ar", "24000",
-                      "-c:a", "pcm_s16le",
-                      wav_file
-                  ],
-                  check=True
-              )
-
-              with wave.open(wav_file, "rb") as wav:
-                  if wav.getnframes() == 0:
-                      raise SystemExit(
-                          f"Empty audio: Scene {index}"
-                      )
-
-              os.remove(mp3_file)
-
-              print(f"SUCCESS: {wav_file}")
-
-          print("All 6 Hindi voiceovers generated!")
+          print("All six voiceovers regenerated successfully.")
           PY
 
-      - name: Verify all 6 voiceovers
-        run: |
-          for n in 1 2 3 4 5 6; do
-            i=$(printf "%02d" "$n")
-            test -s "voiceovers/scene_${i}.wav" || {
-              echo "Missing audio scene_${i}.wav"
-              exit 1
-            }
-          done
-
-          echo "All 6 voiceovers verified."
-
-      - name: Save voiceovers to GitHub
+      - name: Commit updated voiceovers
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add voiceovers/scene_*.wav
-
-          if git diff --cached --quiet; then
-            echo "No new voiceover files."
-          else
-            git commit -m "Generate six Hindi voiceovers"
-            git push
-          fi
-
-      - name: Upload voiceover files
-        uses: actions/upload-artifact@v4
-        with:
-          name: untold-india-voiceovers
-          path: voiceovers/scene_*.wav
-          retention-days: 7
+          git add voiceovers/
+          git diff --cached --quiet || git commit -m "Regenerate short Hindi voiceovers"
+          git push
