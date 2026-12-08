@@ -15,7 +15,7 @@ permissions:
 jobs:
   generate-script:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -43,11 +43,14 @@ jobs:
           token = os.environ["CLOUDFLARE_API_TOKEN"].strip()
           account = os.environ["CLOUDFLARE_ACCOUNT_ID"].strip()
 
-          if not topic:
-              raise SystemExit("ERROR: Topic is empty.")
+          if not topic or not token or not account:
+              raise SystemExit("ERROR: Topic or Cloudflare secrets missing.")
 
-          if not token or not account:
-              raise SystemExit("ERROR: Cloudflare secrets are missing.")
+          API_URL = (
+              "https://api.cloudflare.com/client/v4/accounts/"
+              + account
+              + "/ai/run/@cf/meta/llama-3.1-8b-instruct"
+          )
 
           def fetch(url):
               request = urllib.request.Request(
@@ -57,12 +60,74 @@ jobs:
               with urllib.request.urlopen(request, timeout=30) as response:
                   return response.read().decode("utf-8", errors="replace")
 
+          def ask_ai(prompt, max_tokens=1800):
+              payload = json.dumps({
+                  "prompt": prompt,
+                  "max_tokens": max_tokens,
+                  "temperature": 0.2
+              }).encode("utf-8")
+
+              request = urllib.request.Request(
+                  API_URL,
+                  data=payload,
+                  headers={
+                      "Authorization": "Bearer " + token,
+                      "Content-Type": "application/json"
+                  },
+                  method="POST"
+              )
+
+              try:
+                  with urllib.request.urlopen(request, timeout=120) as response:
+                      data = json.loads(
+                          response.read().decode("utf-8")
+                      )
+              except urllib.error.HTTPError as error:
+                  details = error.read().decode(
+                      "utf-8", errors="replace"
+                  )
+                  raise SystemExit(
+                      f"Cloudflare API error {error.code}: {details}"
+                  )
+
+              if not data.get("success"):
+                  raise SystemExit(
+                      "Cloudflare AI error: "
+                      + json.dumps(data.get("errors", []))
+                  )
+
+              result = data.get("result", {}).get("response", "").strip()
+
+              if not result:
+                  raise SystemExit("ERROR: AI returned an empty response.")
+
+              return result
+
+          def clean_line(line):
+              line = line.strip()
+              line = re.sub(r"^#{1,6}\s*", "", line)
+              line = re.sub(r"^[-*]\s*", "", line)
+              return line.strip("*_` ").strip()
+
+          def clean_voice(text):
+              text = re.sub(
+                  r"\s*\([^)]*[A-Za-z][^)]*\)",
+                  "",
+                  text
+              )
+              text = text.strip('"“”\' ')
+              text = re.sub(r"\s+", " ", text)
+              return text.strip()
+
+          def word_count(text):
+              return len(text.split())
+
           print("TOPIC:", topic)
           print("STEP 1: Collecting research sources...")
 
           sources = []
 
-          # Wikipedia search
+          # Wikipedia research
           wiki_url = (
               "https://en.wikipedia.org/w/api.php?"
               + urllib.parse.urlencode({
@@ -103,7 +168,9 @@ jobs:
                               "title": title,
                               "url": (
                                   "https://en.wikipedia.org/wiki/"
-                                  + urllib.parse.quote(title.replace(" ", "_"))
+                                  + urllib.parse.quote(
+                                      title.replace(" ", "_")
+                                  )
                               ),
                               "text": extract[:5000]
                           })
@@ -159,10 +226,7 @@ jobs:
           sources = list(unique_sources.values())
 
           if not sources:
-              raise SystemExit(
-                  "ERROR: No research sources found. "
-                  "No script was generated."
-              )
+              raise SystemExit("ERROR: No research sources found.")
 
           print("Research sources collected:", len(sources))
 
@@ -173,41 +237,37 @@ jobs:
               for source in sources
           )
 
-          # Short script prompt
+          # Generate initial script
           prompt = f"""
-          You are a professional Hindi documentary scriptwriter
-          for the Indian history channel Untold India.
+          You are a factual Hindi documentary scriptwriter.
 
           TOPIC: {topic}
 
-          RESEARCH MATERIAL:
-          {research_text[:20000]}
+          RESEARCH:
+          {research_text[:18000]}
 
-          TASK:
-          Create a factual Hindi documentary Reel script.
+          Create exactly 6 scenes for a short Hindi documentary Reel.
 
           STRICT RULES:
-          1. Exactly six scenes.
-          2. Each voice-over must contain 5 to 7 Hindi words.
-          3. Total narration must not exceed 42 words.
-          4. Use simple natural Hindi in Devanagari.
-          5. Do not include English translations or Roman Hindi.
-          6. Each voice-over must be one short sentence.
-          7. Use only facts supported by research.
-          8. Never invent dates, names, numbers or events.
-          9. Visual prompts must be in English.
-          10. Visuals must be respectful and documentary-style.
-          11. No introductions, conclusions, notes or explanations.
-          12. Do not repeat any scene.
-          13. Stop immediately after Scene 6 Visual Prompt.
-          14. For terrorist attacks, do not describe exact attack
-              times, entry points, attacker movements, positions,
-              weapons or operational sequences.
-          15. Focus on historical context, public impact, response,
-              remembrance and prevention.
-          16. Avoid sensationalism.
+          - Each Voice-over must contain only 4 to 6 Hindi words.
+          - Total narration must not exceed 36 words.
+          - Use simple natural Hindi in Devanagari.
+          - Do not write English translations or Roman Hindi.
+          - One short sentence per scene.
+          - Visual Prompt must be in English.
+          - Use only facts supported by the research.
+          - Do not invent dates, names or numbers.
+          - Do not repeat scenes.
+          - No introduction, notes or explanations.
+          - Stop after Scene 6.
+          - For terrorist attacks, do not describe exact attack
+            times, entry points, attacker movements, positions,
+            weapons or operational sequences.
+          - Focus on historical context, public impact, response,
+            remembrance and prevention.
+          - Avoid sensationalism.
 
-          REQUIRED FORMAT:
+          Return only this format:
 
           Scene 1
           Voice-over: Hindi sentence.
@@ -232,62 +292,11 @@ jobs:
           Scene 6
           Voice-over: Hindi sentence.
           Visual Prompt: English visual description.
-
-          Return only these six scenes.
           """
 
           print("STEP 3: Generating Hindi script...")
+          script = ask_ai(prompt)
 
-          api_url = (
-              "https://api.cloudflare.com/client/v4/accounts/"
-              + account
-              + "/ai/run/@cf/meta/llama-3.1-8b-instruct"
-          )
-
-          payload = json.dumps({
-              "prompt": prompt,
-              "max_tokens": 1800,
-              "temperature": 0.2
-          }).encode("utf-8")
-
-          request = urllib.request.Request(
-              api_url,
-              data=payload,
-              headers={
-                  "Authorization": "Bearer " + token,
-                  "Content-Type": "application/json"
-              },
-              method="POST"
-          )
-
-          try:
-              with urllib.request.urlopen(request, timeout=120) as response:
-                  ai_data = json.loads(response.read().decode("utf-8"))
-
-          except urllib.error.HTTPError as error:
-              details = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(
-                  f"Cloudflare API error {error.code}: {details}"
-              )
-
-          if not ai_data.get("success"):
-              raise SystemExit(
-                  "Cloudflare AI error: "
-                  + json.dumps(ai_data.get("errors", []))
-              )
-
-          script = (
-              ai_data.get("result", {})
-              .get("response", "")
-              .strip()
-          )
-
-          if not script:
-              raise SystemExit("ERROR: AI returned an empty response.")
-
-          print("STEP 4: Parsing AI output...")
-
-          # Remove code fences
           script = re.sub(
               r"^\s*```(?:text|markdown)?\s*",
               "",
@@ -297,13 +306,6 @@ jobs:
           script = re.sub(r"\s*```\s*$", "", script)
 
           lines = script.splitlines()
-
-          def clean_line(line):
-              line = line.strip()
-              line = re.sub(r"^#{1,6}\s*", "", line)
-              line = re.sub(r"^[-*]\s*", "", line)
-              line = line.strip("*_` ")
-              return line.strip()
 
           # Find all scene headings
           heading_pattern = re.compile(
@@ -333,36 +335,32 @@ jobs:
                       int(match.group(1))
                   ))
 
-          # Select the first complete sequence 1,2,3,4,5,6
+          # Select first complete sequence 1-6
           headings = []
 
           for i in range(len(all_headings) - 5):
               candidate = all_headings[i:i + 6]
 
-              candidate_numbers = [
-                  number for _, number in candidate
-              ]
-
-              if candidate_numbers == [1, 2, 3, 4, 5, 6]:
+              if [number for _, number in candidate] == [
+                  1, 2, 3, 4, 5, 6
+              ]:
                   headings = candidate
                   break
 
           if len(headings) != 6:
               print("AI OUTPUT DEBUG:")
-              print(script[:6000])
-
+              print(script[:5000])
               raise SystemExit(
-                  "ERROR: No complete sequence of six scenes found. "
-                  "Existing final_script.md was not changed."
+                  "ERROR: No complete sequence of six scenes found."
               )
 
           print("Selected first six valid scenes.")
-          print("Repeated AI output will be ignored.")
+          print("Ignoring repeated AI output.")
 
-          # Parse and validate the six selected scenes
           clean_scenes = []
           voiceovers = []
 
+          # Parse scenes
           for index, (start, scene_number) in enumerate(headings):
 
               if index + 1 < len(headings):
@@ -399,19 +397,71 @@ jobs:
 
               if not voice_text or not visual_text:
                   raise SystemExit(
-                      f"ERROR: Scene {scene_number} is incomplete. "
-                      "Existing script was not changed."
+                      f"ERROR: Scene {scene_number} is incomplete."
                   )
 
-              # Remove English translation in brackets
-              voice_text = re.sub(
-                  r"\s*\([^)]*[A-Za-z][^)]*\)",
-                  "",
-                  voice_text
-              ).strip()
+              voice_text = clean_voice(voice_text)
 
-              # Remove surrounding quotation marks
-              voice_text = voice_text.strip('"“”\' ')
+              # Automatically shorten long narration with AI
+              if word_count(voice_text) > 7:
+                  print(
+                      f"Scene {scene_number} has "
+                      f"{word_count(voice_text)} words."
+                  )
+                  print(
+                      f"Automatically shortening Scene {scene_number}..."
+                  )
+
+                  shorten_prompt = f"""
+                  Rewrite this Hindi voice-over into ONE short,
+                  natural Hindi sentence.
+
+                  Topic: {topic}
+                  Original sentence: {voice_text}
+
+                  Rules:
+                  - Maximum 6 words.
+                  - Hindi Devanagari only.
+                  - Preserve the original factual meaning.
+                  - Do not add new facts.
+                  - No English translation.
+                  - Return only the rewritten sentence.
+                  """
+
+                  shortened = ask_ai(shorten_prompt, max_tokens=100)
+                  shortened = clean_voice(shortened)
+
+                  # Remove labels if AI adds them
+                  shortened = re.sub(
+                      r"^(?:voice[\s-]*over)\s*:\s*",
+                      "",
+                      shortened,
+                      flags=re.IGNORECASE
+                  )
+
+                  # Use first non-empty line only
+                  shortened_lines = [
+                      clean_line(line)
+                      for line in shortened.splitlines()
+                      if clean_line(line)
+                  ]
+
+                  if shortened_lines:
+                      shortened = clean_voice(shortened_lines[0])
+
+                  if word_count(shortened) > 7 or not shortened:
+                      raise SystemExit(
+                          f"ERROR: AI could not shorten Scene "
+                          f"{scene_number} to 7 words. "
+                          "Please run the workflow again."
+                      )
+
+                  voice_text = shortened
+
+              if word_count(voice_text) < 1:
+                  raise SystemExit(
+                      f"ERROR: Scene {scene_number} has no narration."
+                  )
 
               # Reject placeholders
               placeholder_pattern = re.compile(
@@ -423,21 +473,7 @@ jobs:
 
               if placeholder_pattern.search(voice_text + " " + visual_text):
                   raise SystemExit(
-                      "ERROR: Placeholder detected. "
-                      "Existing script was not changed."
-                  )
-
-              word_count = len(voice_text.split())
-
-              if word_count > 7:
-                  raise SystemExit(
-                      f"ERROR: Scene {scene_number} has "
-                      f"{word_count} words. Maximum allowed is 7."
-                  )
-
-              if word_count < 1:
-                  raise SystemExit(
-                      f"ERROR: Scene {scene_number} has no narration."
+                      "ERROR: Placeholder detected. Script not saved."
                   )
 
               voiceovers.append(voice_text)
@@ -448,20 +484,23 @@ jobs:
                   f"Visual Prompt: {visual_text}"
               )
 
-          # Validate total word count
-          total_words = sum(
-              len(item.split()) for item in voiceovers
-          )
+          # Final validation
+          total_words = sum(word_count(item) for item in voiceovers)
 
-          print("Total voice-over words:", total_words)
+          print("Final narration word count:", total_words)
+
+          if len(clean_scenes) != 6:
+              raise SystemExit("ERROR: Final script does not have 6 scenes.")
+
+          if any(word_count(item) > 7 for item in voiceovers):
+              raise SystemExit("ERROR: A voice-over exceeds 7 words.")
 
           if total_words > 42:
               raise SystemExit(
-                  f"ERROR: Total voice-over has {total_words} words. "
-                  "Maximum allowed is 42."
+                  "ERROR: Total narration exceeds 42 words."
               )
 
-          # Save final script only after validation
+          # Save only after all validation passes
           final_script = (
               f"# {topic} – 30 Second Reel\n\n"
               + "\n\n".join(clean_scenes)
@@ -471,32 +510,25 @@ jobs:
           with open("final_script.md", "w", encoding="utf-8") as file:
               file.write(final_script)
 
-          # Save research notes
           with open("research_notes.md", "w", encoding="utf-8") as file:
               file.write("# Research Notes\n\n")
               file.write(f"Topic: {topic}\n\n")
               file.write(
-                  "References collected from Wikipedia search "
-                  "and Google News RSS. These are research leads, "
-                  "not independent verification of every claim. "
-                  "Verify important historical facts before publishing.\n\n"
+                  "Research references are leads, not independent "
+                  "verification of every claim. Verify important facts "
+                  "before publishing.\n\n"
               )
 
               for number, source in enumerate(sources, 1):
-                  file.write(
-                      f"## {number}. {source['title']}\n\n"
-                  )
-                  file.write(
-                      f"Source: {source['url']}\n\n"
-                  )
-                  file.write(
-                      source["text"][:1500] + "\n\n"
-                  )
+                  file.write(f"## {number}. {source['title']}\n\n")
+                  file.write(f"Source: {source['url']}\n\n")
+                  file.write(source["text"][:1500] + "\n\n")
 
           print("SUCCESS: final_script.md updated.")
           print("SUCCESS: research_notes.md updated.")
           print("SUCCESS: Exactly 6 scenes validated.")
-          print("SUCCESS: Maximum 42 narration words validated.")
+          print("SUCCESS: All voice-overs are within 7 words.")
+          print("SUCCESS: Total narration is within 42 words.")
 
           PY
 
@@ -512,6 +544,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "Generate clean researched Hindi script"
+            git commit -m "Generate researched Hindi Reel script"
             git push
           fi
