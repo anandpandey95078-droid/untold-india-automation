@@ -31,12 +31,14 @@ jobs:
           PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
           PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
         run: |
+          set -euo pipefail
+
           if [ "$APPROVAL" != "PUBLISH" ]; then
-            echo "Publishing cancelled. Type PUBLISH to confirm."
+            echo "Publishing cancelled. Approval not confirmed."
             exit 1
           fi
 
-          if [ ! -s "untold_india_reel.mp4" ]; then
+          if [ ! -s "untold-india.mp4" ]; then
             echo "Reel video not found or empty!"
             exit 1
           fi
@@ -68,6 +70,7 @@ jobs:
 
           if [ -z "$VIDEO_ID" ] || [ -z "$UPLOAD_URL" ]; then
             echo "Could not start Facebook upload."
+            echo "$RESPONSE"
             exit 1
           fi
 
@@ -83,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          FILE_SIZE=$(stat -c%s untold_india_reel.mp4)
+          FILE_SIZE=$(stat -c%s untold-india.mp4)
 
           if [ "$FILE_SIZE" -le 0 ]; then
             echo "Video file is empty."
@@ -94,7 +97,7 @@ jobs:
             -H "Authorization: OAuth ${PAGE_TOKEN}" \
             -H "offset: 0" \
             -H "file_size: ${FILE_SIZE}" \
-            --data-binary "@untold_india_reel.mp4"
+            --data-binary "@untold-india.mp4"
 
           echo "Video upload completed."
 
