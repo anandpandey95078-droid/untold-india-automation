@@ -15,12 +15,13 @@ permissions:
 jobs:
   generate-script:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Research and generate clean script
+      - name: Research and generate clean 30-second script
         env:
           TOPIC: ${{ inputs.topic }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -193,14 +194,20 @@ jobs:
           {research_text[:20000]}
 
           TASK:
-          Write a factual Hindi voice-over script for a
-          documentary Reel of approximately 30 seconds.
+          Write a factual Hindi voice-over script for a Reel
+          with a strict maximum total narration duration of 30 seconds.
 
-          STRICT INSTRUCTIONS:
-
+          STRICT VOICE-OVER LENGTH RULES:
           - Generate exactly 6 scenes.
-          - Use simple, natural Hindi for voice-over.
-          - Keep each voice-over very short.
+          - Each Hindi voice-over must contain only 5 to 7 words.
+          - Total word count of all 6 voice-overs must not exceed 42 words.
+          - Use short, simple Hindi sentences.
+          - Each voice-over should take approximately 4 to 5 seconds.
+          - Never add unnecessary words or explanations.
+          - Preserve the most important facts only.
+          - Do not make any voice-over longer to sound dramatic.
+
+          OTHER INSTRUCTIONS:
           - Use only facts supported by the supplied research.
           - Do not invent names, dates, numbers or events.
           - If a fact is uncertain, leave it out.
@@ -221,27 +228,27 @@ jobs:
           OUTPUT FORMAT MUST BE EXACTLY:
 
           Scene 1
-          Voice-over: Hindi narration.
+          Voice-over: Short Hindi narration.
           Visual Prompt: English visual description.
 
           Scene 2
-          Voice-over: Hindi narration.
+          Voice-over: Short Hindi narration.
           Visual Prompt: English visual description.
 
           Scene 3
-          Voice-over: Hindi narration.
+          Voice-over: Short Hindi narration.
           Visual Prompt: English visual description.
 
           Scene 4
-          Voice-over: Hindi narration.
+          Voice-over: Short Hindi narration.
           Visual Prompt: English visual description.
 
           Scene 5
-          Voice-over: Hindi narration.
+          Voice-over: Short Hindi narration.
           Visual Prompt: English visual description.
 
           Scene 6
-          Voice-over: Hindi narration.
+          Voice-over: Short Hindi narration.
           Visual Prompt: English visual description.
 
           Return only these six scenes.
@@ -304,7 +311,7 @@ jobs:
 
           print("STEP 4: Validating AI output...")
 
-          # Remove optional Markdown code fences.
+          # Remove optional Markdown code fences
           script = re.sub(
               r"^\s*```(?:text|markdown)?\s*",
               "",
@@ -322,8 +329,7 @@ jobs:
               line = line.strip("*_` ")
               return line.strip()
 
-          # Accept Scene 1, **Scene 1**, ### Scene 1,
-          # Scene 1: and Hindi दृश्य 1.
+          # Accept common scene heading formats
           heading_pattern = re.compile(
               r"^(?:scene|दृश्य)\s*([1-6])"
               r"(?:\s*[:\-–]\s*)?$",
@@ -342,13 +348,13 @@ jobs:
                       int(match.group(1))
                   ))
 
-          # If the AI uses numbered scene headings, try
-          # recognizing "1. Scene 1" and "1) Scene 1".
+          # Retry heading recognition with numbered prefixes
           if len(headings) != 6:
               headings = []
 
               for line_index, line in enumerate(lines):
                   normalized = clean_line(line)
+
                   match = re.fullmatch(
                       r"(?:\d+[.)]\s*)?"
                       r"(?:scene|दृश्य)\s*([1-6])\s*:?",
@@ -365,6 +371,7 @@ jobs:
           if len(headings) != 6:
               print("AI OUTPUT DEBUG:")
               print(script[:6000])
+
               raise SystemExit(
                   "ERROR: Expected 6 scene headings, found "
                   + str(len(headings))
@@ -380,6 +387,7 @@ jobs:
               )
 
           clean_scenes = []
+          voiceovers = []
 
           for index, (start, scene_number) in enumerate(headings):
 
@@ -418,11 +426,13 @@ jobs:
               if not voice_text or not visual_text:
                   print("DEBUG: Incomplete scene", scene_number)
                   print("\n".join(block_lines))
+
                   raise SystemExit(
                       f"ERROR: Scene {scene_number} is incomplete. "
                       "Existing script was not changed."
                   )
 
+              # Reject unwanted placeholders
               placeholder_pattern = re.compile(
                   r"\[your\s+"
                   r"(name|email|phone|address|website|profile|"
@@ -438,13 +448,43 @@ jobs:
                       "Existing script was not changed."
                   )
 
+              # Validate voice-over word count
+              word_count = len(voice_text.split())
+
+              if word_count > 7:
+                  raise SystemExit(
+                      f"ERROR: Scene {scene_number} has "
+                      f"{word_count} words. Maximum allowed is 7. "
+                      "Existing script was not changed."
+                  )
+
+              if word_count < 1:
+                  raise SystemExit(
+                      f"ERROR: Scene {scene_number} has no narration."
+                  )
+
+              voiceovers.append(voice_text)
+
               clean_scenes.append(
                   f"Scene {scene_number}\n"
                   f"Voice-over: {voice_text}\n"
                   f"Visual Prompt: {visual_text}"
               )
 
-          # Create final file only after all validation succeeds.
+          # Validate total narration word count
+          total_words = sum(
+              len(item.split()) for item in voiceovers
+          )
+
+          print("Total voice-over words:", total_words)
+
+          if total_words > 42:
+              raise SystemExit(
+                  f"ERROR: Total voice-over has {total_words} words. "
+                  "Maximum allowed is 42. Existing script was not changed."
+              )
+
+          # Create final file only after all validation succeeds
           final_script = (
               f"# {topic} – 30 Second Reel\n\n"
               + "\n\n".join(clean_scenes)
@@ -456,7 +496,7 @@ jobs:
           ) as file:
               file.write(final_script)
 
-          # Save source references separately.
+          # Save source references separately
           with open(
               "research_notes.md", "w", encoding="utf-8"
           ) as file:
@@ -484,7 +524,7 @@ jobs:
           print("SUCCESS: final_script.md updated.")
           print("SUCCESS: research_notes.md updated.")
           print("SUCCESS: Exactly 6 scenes validated.")
-          print("SUCCESS: Extra AI notes excluded.")
+          print("SUCCESS: Maximum 42 narration words validated.")
 
           PY
 
