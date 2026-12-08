@@ -1,13 +1,12 @@
 
-name: Untold India AI Research and Script
+name: Research and Generate Hindi Script
 
 on:
   workflow_dispatch:
     inputs:
       topic:
-        description: "Enter your Reel topic"
+        description: "Enter the Reel topic"
         required: true
-        default: "26/11 Mumbai Terror Attacks - 2008"
         type: string
 
 permissions:
@@ -21,278 +20,283 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Python dependency
-        run: pip install requests
-
-      - name: Research topic and generate Hindi script
+      - name: Research topic and generate script
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TOPIC: ${{ inputs.topic }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
 
           python - <<'PY'
           import os
           import re
-          import requests
-          from pathlib import Path
+          import json
+          import time
+          import urllib.parse
+          import urllib.request
+          import urllib.error
+          import xml.etree.ElementTree as ET
 
-          api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-          topic = os.environ.get("TOPIC", "").strip()
-
-          if not api_key:
-              raise SystemExit("ERROR: GEMINI_API_KEY secret is missing.")
+          topic = os.environ["TOPIC"].strip()
+          token = os.environ["CLOUDFLARE_API_TOKEN"].strip()
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"].strip()
 
           if not topic:
-              raise SystemExit("ERROR: Topic is empty.")
+              raise SystemExit("Topic is empty.")
+          if not token or not account:
+              raise SystemExit("Cloudflare GitHub Secrets are missing.")
+
+          def fetch(url):
+              req = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "UntoldIndiaResearchBot/1.0"}
+              )
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return response.read().decode("utf-8", errors="replace")
 
           print("Topic:", topic)
-          print("Starting Google Search research...")
+          print("Collecting public research sources...")
 
-          prompt = f"""
-          You are the research assistant and Hindi documentary scriptwriter
-          for a YouTube and Facebook page called Untold India.
-
-          TOPIC: {topic}
-
-          IMPORTANT RESEARCH INSTRUCTIONS:
-
-          1. Research this topic using Google Search.
-          2. Prefer reliable sources such as government websites,
-             official institutions, established news organizations,
-             museums and credible historical references.
-          3. Verify important dates, names and claims using reliable sources.
-          4. Do not invent facts, statistics, quotes or events.
-          5. If reliable information is unavailable, leave it out.
-          6. Use the research to write an original Hindi documentary script.
-          7. The script must be suitable for a Reel of approximately
-             30 seconds.
-          8. Create exactly six scenes.
-          9. Each scene must contain one short Hindi Voice-over.
-          10. Each scene must contain one detailed English Visual Prompt.
-          11. Visual prompts must be suitable for AI image generation.
-          12. Keep visuals realistic, cinematic and respectful.
-          13. Avoid misleading, graphic or sensational imagery.
-          14. If the topic concerns a real mass-casualty attack,
-              do not describe attack-specific timings, entry points,
-              attacker movements, action sequences or weapon details.
-              Keep the focus on historical context, victims, response
-              and remembrance.
-          15. Do not include unsupported casualty comparisons or rankings.
-          16. End with a suitable closing and a request to follow Untold India.
-
-          OUTPUT FORMAT:
-
-          # {topic} – 30 Second Reel
-
-          Scene 1
-          Voice-over: Hindi narration
-          Visual Prompt: Detailed English visual description
-
-          Scene 2
-          Voice-over: Hindi narration
-          Visual Prompt: Detailed English visual description
-
-          Continue in exactly the same format through Scene 6.
-
-          IMPORTANT:
-          Return only the script in the requested format.
-          Do not add research explanations before or after the script.
-          """
-
-          url = (
-              "https://generativelanguage.googleapis.com/"
-              "v1beta/models/gemini-3.5-flash-lite:generateContent"
-          )
-
-          response = requests.post(
-              url,
-              headers={
-                  "Content-Type": "application/json",
-                  "x-goog-api-key": api_key
-              },
-              json={
-                  "contents": [
-                      {
-                          "parts": [
-                              {"text": prompt}
-                          ]
-                      }
-                  ],
-                  "tools": [
-                      {
-                          "googleSearch": {}
-                      }
-                  ],
-                  "generationConfig": {
-                      "temperature": 0.4,
-                      "maxOutputTokens": 5000
-                  }
-              },
-              timeout=180
-          )
-
-          if not response.ok:
-              raise SystemExit(
-                  f"Gemini API error {response.status_code}: "
-                  f"{response.text[:3000]}"
-              )
-
-          data = response.json()
-
-          try:
-              script = data["candidates"][0]["content"]["parts"][0]["text"]
-          except (KeyError, IndexError, TypeError):
-              raise SystemExit(
-                  "Gemini returned no usable script: "
-                  + str(data)[:2000]
-              )
-
-          # Extract Google Search sources used by Gemini.
-          metadata = (
-              data.get("candidates", [{}])[0]
-              .get("groundingMetadata", {})
-          )
-
-          chunks = metadata.get("groundingChunks", [])
           sources = []
 
-          for chunk in chunks:
-              web_data = chunk.get("web", {})
-              uri = web_data.get("uri", "")
-              title = web_data.get("title", "")
+          # Wikipedia search and article extracts
+          wiki_url = (
+              "https://en.wikipedia.org/w/api.php?"
+              + urllib.parse.urlencode({
+                  "action": "query",
+                  "list": "search",
+                  "srsearch": topic,
+                  "srlimit": 5,
+                  "format": "json"
+              })
+          )
 
-              if uri and uri not in [item[1] for item in sources]:
-                  sources.append((title or uri, uri))
+          try:
+              wiki_data = json.loads(fetch(wiki_url))
+              for item in wiki_data.get("query", {}).get("search", []):
+                  title = item.get("title", "")
+                  page_url = (
+                      "https://en.wikipedia.org/wiki/"
+                      + urllib.parse.quote(title.replace(" ", "_"))
+                  )
+                  extract_url = (
+                      "https://en.wikipedia.org/w/api.php?"
+                      + urllib.parse.urlencode({
+                          "action": "query",
+                          "prop": "extracts",
+                          "explaintext": 1,
+                          "exsectionformat": "plain",
+                          "titles": title,
+                          "format": "json"
+                      })
+                  )
+                  try:
+                      page_data = json.loads(fetch(extract_url))
+                      pages = page_data.get("query", {}).get("pages", {})
+                      page = next(iter(pages.values()), {})
+                      extract = page.get("extract", "")
+                      if extract:
+                          sources.append({
+                              "title": title,
+                              "url": page_url,
+                              "text": extract[:5000]
+                          })
+                  except Exception as error:
+                      print("Wikipedia article skipped:", title, str(error))
+          except Exception as error:
+              print("Wikipedia search failed:", str(error))
+
+          # Google News RSS search
+          print("Collecting news search results...")
+          news_url = (
+              "https://news.google.com/rss/search?"
+              + urllib.parse.urlencode({
+                  "q": topic,
+                  "hl": "en-IN",
+                  "gl": "IN",
+                  "ceid": "IN:en"
+              })
+          )
+
+          try:
+              root = ET.fromstring(fetch(news_url))
+              for item in root.findall(".//item")[:8]:
+                  title = item.findtext("title", "")
+                  link = item.findtext("link", "")
+                  description = item.findtext("description", "")
+                  if title:
+                      clean_description = re.sub(
+                          r"<[^>]+>", " ", description
+                      )
+                      sources.append({
+                          "title": title,
+                          "url": link,
+                          "text": clean_description[:1200]
+                      })
+          except Exception as error:
+              print("News RSS search failed:", str(error))
+
+          # Remove duplicate URLs
+          unique = {}
+          for source in sources:
+              if source["url"]:
+                  unique[source["url"]] = source
+          sources = list(unique.values())
 
           if not sources:
               raise SystemExit(
-                  "No Google Search source metadata was returned. "
-                  "Stopping to avoid saving an unverified research script."
+                  "No research sources found. Script was not generated."
               )
 
-          # Clean Markdown code fences if Gemini adds them.
-          script = script.strip()
-          script = re.sub(
-              r"(?im)^\s*```(?:markdown|md)?\s*$",
-              "",
-              script
-          ).strip()
+          print("Research sources collected:", len(sources))
 
-          # Normalize headings if labels appear on the same line.
-          script = re.sub(
-              r"(?i)(Scene\s+[1-6])\s+(?=Voice-over:)",
-              r"\1\n",
-              script
+          research_text = "\n\n".join(
+              f"SOURCE: {s['title']}\nURL: {s['url']}\n"
+              f"INFORMATION: {s['text']}"
+              for s in sources
           )
 
-          # Find all six scene headings.
-          matches = list(
-              re.finditer(
-                  r"(?im)^\s*Scene\s+([1-6])\s*:?\s*$",
-                  script
-              )
+          prompt = f"""
+          You are the Hindi documentary script writer for Untold India.
+
+          TOPIC: {topic}
+
+          RESEARCH MATERIAL FROM PUBLIC SOURCES:
+          {research_text[:22000]}
+
+          TASK:
+          Create one accurate Hindi voice-over script for a vertical
+          documentary Reel of approximately 30 seconds.
+
+          RULES:
+          1. Use only facts supported by the research material.
+          2. Do not invent dates, names, statistics, quotes or events.
+          3. If a fact is uncertain or sources disagree, leave it out.
+          4. Write simple, natural Hindi suitable for narration.
+          5. Create exactly 6 scenes.
+          6. Each voice-over should be short enough for a 30-second Reel.
+          7. Each visual prompt must be in English and describe a
+             realistic, relevant documentary-style image.
+          8. Do not include source URLs inside scene lines.
+          9. Avoid sensationalism.
+          10. For terrorism or mass-casualty topics, do not describe
+              attack timings, entry points, attacker movements,
+              positioning, weapons or operational sequences.
+          11. Focus on historical context, public impact, response,
+              remembrance and prevention where relevant.
+
+          OUTPUT FORMAT:
+          # {topic} – 30 Second Reel
+
+          Scene 1
+          Voice-over: Hindi narration.
+          Visual Prompt: English image prompt.
+
+          Scene 2
+          Voice-over: Hindi narration.
+          Visual Prompt: English image prompt.
+
+          Continue exactly until Scene 6.
+
+          Output only the script. Do not add explanations.
+          """
+
+          print("Generating script using Cloudflare Workers AI...")
+
+          api_url = (
+              "https://api.cloudflare.com/client/v4/accounts/"
+              + account
+              + "/ai/run/@cf/meta/llama-3.1-8b-instruct"
           )
 
-          if len(matches) != 6:
+          payload = json.dumps({
+              "prompt": prompt,
+              "max_tokens": 1800,
+              "temperature": 0.3
+          }).encode("utf-8")
+
+          request = urllib.request.Request(
+              api_url,
+              data=payload,
+              headers={
+                  "Authorization": "Bearer " + token,
+                  "Content-Type": "application/json"
+              },
+              method="POST"
+          )
+
+          try:
+              with urllib.request.urlopen(request, timeout=120) as response:
+                  ai_data = json.loads(response.read().decode("utf-8"))
+          except urllib.error.HTTPError as error:
+              details = error.read().decode("utf-8", errors="replace")
               raise SystemExit(
-                  f"Expected exactly 6 scenes, found {len(matches)}."
+                  f"Cloudflare AI API error {error.code}: {details}"
               )
 
-          if [int(m.group(1)) for m in matches] != [1, 2, 3, 4, 5, 6]:
-              raise SystemExit("Scene numbers must be in order from 1 to 6.")
-
-          scenes = []
-
-          for index, match in enumerate(matches):
-              start = match.end()
-              end = (
-                  matches[index + 1].start()
-                  if index + 1 < len(matches)
-                  else len(script)
+          if not ai_data.get("success", False):
+              raise SystemExit(
+                  "Cloudflare AI failed: " + json.dumps(ai_data.get("errors", []))
               )
 
-              block = script[start:end].strip()
+          script = ai_data.get("result", {}).get("response", "").strip()
 
-              parsed = re.search(
-                  r"(?is)Voice-over:\s*(.*?)\s*Visual Prompt:\s*(.*)",
-                  block
-              )
+          if not script:
+              raise SystemExit("Cloudflare AI returned an empty script.")
 
-              if not parsed:
-                  raise SystemExit(
-                      f"Scene {index + 1} is missing Voice-over "
-                      "or Visual Prompt."
-                  )
-
-              voiceover = parsed.group(1).strip()
-              visual = parsed.group(2).strip()
-
-              if not voiceover or not visual:
-                  raise SystemExit(
-                      f"Scene {index + 1} has an empty field."
-                  )
-
-              scenes.append(
-                  f"Scene {index + 1}\n"
-                  f"Voice-over: {voiceover}\n"
-                  f"Visual Prompt: {visual}"
-              )
-
-          # Build a clean, consistent script file.
-          title_match = re.search(r"(?m)^# .+$", script)
-          title = (
-              title_match.group(0).strip()
-              if title_match
-              else f"# {topic} – 30 Second Reel"
+          # Validate exactly six scenes and required fields
+          scene_matches = re.findall(
+              r"(?im)^\s*Scene\s+[1-6]\s*$", script
           )
 
-          final_script = title + "\n\n" + "\n\n".join(scenes) + "\n"
+          if len(scene_matches) != 6:
+              raise SystemExit(
+                  "Script validation failed: expected exactly 6 scenes. "
+                  "No files were updated."
+              )
 
-          Path("final_script.md").write_text(
-              final_script,
-              encoding="utf-8"
-          )
+          if len(re.findall(r"(?im)^\s*Voice-over\s*:", script)) != 6:
+              raise SystemExit(
+                  "Script validation failed: expected 6 Voice-over lines."
+              )
 
-          # Save research source links for review.
-          research_text = [
-              "# Research Notes",
-              "",
-              f"Topic: {topic}",
-              "",
-              "Research was generated using Gemini with Google Search grounding.",
-              "",
-              "## Sources returned by Google Search",
-              ""
-          ]
+          if len(re.findall(r"(?im)^\s*Visual Prompt\s*:", script)) != 6:
+              raise SystemExit(
+                  "Script validation failed: expected 6 Visual Prompt lines."
+              )
 
-          for title, uri in sources:
-              research_text.append(f"- [{title}]({uri})")
+          with open("final_script.md", "w", encoding="utf-8") as file:
+              file.write(script + "\n")
 
-          research_text.append("")
+          with open("research_notes.md", "w", encoding="utf-8") as file:
+              file.write("# Research Notes\n\n")
+              file.write(f"Topic: {topic}\n\n")
+              file.write(
+                  "Research collected from public Wikipedia search "
+                  "results and Google News RSS. These sources are "
+                  "reference material and should be checked for "
+                  "important historical claims.\n\n"
+              )
+              for index, source in enumerate(sources, 1):
+                  file.write(f"## {index}. {source['title']}\n")
+                  file.write(f"Source: {source['url']}\n\n")
+                  file.write(source["text"][:1500] + "\n\n")
 
-          Path("research_notes.md").write_text(
-              "\n".join(research_text),
-              encoding="utf-8"
-          )
-
-          print("SUCCESS: Research completed.")
-          print("SUCCESS: Six-scene script generated.")
-          print("SUCCESS: Research source links saved.")
-          print("Updated final_script.md")
-          print("Updated research_notes.md")
+          print("SUCCESS: final_script.md updated.")
+          print("SUCCESS: research_notes.md updated.")
+          print("Validated exactly 6 scenes.")
           PY
 
-      - name: Commit updated script and research
+      - name: Commit generated script and research
         run: |
+          set -e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
           git add final_script.md research_notes.md
-
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            echo "No file changes to commit."
           else
-            git commit -m "AI research and generate Reel script"
+            git commit -m "Generate researched Hindi reel script"
             git push
           fi
