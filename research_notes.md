@@ -1,117 +1,54 @@
 # Research Notes
 
-Topic: 26/11 Mumbai Terror Attacks - 2008
+Topic: 26/11 Mumbai Terror Attacks - 2008 part1
 
-Research references collected from Wikipedia search and Google News RSS. These references are not independent verification of every claim. Check important historical facts before publishing.
+These are research leads, not independent verification of every claim. Verify important historical facts before publishing.
 
-## 1. 2008 Mumbai attacks
+## 1. Combating Terrorism and Scoring Narrative Points - Part 1 - NatStrat
 
-Source: https://en.wikipedia.org/wiki/2008_Mumbai_attacks
+Source: https://news.google.com/rss/articles/CBMitAFBVV95cUxPb0hoWVRZblBYQmM0MW1faF9vT2o2VEVWYTFNUWlqM2ctRlF0amJBMHZlTmtjQUVOM085aGQ4ZjlPOXh4aVNlcldSSGk3aGFVbW50U3BEamZrVTVHRTFVZ0dFSktEVFhVZDBDMG5aOXpUaHlfc29YLURuSlkya2YwUEVZZnRHSHAtYjdyNkdPTWpndWVNN0hQRFlicTA5ck9Wb05wTlpwOVViV3pXTzB5My1wbWs?oc=5
 
-The 2008 Mumbai attacks, colloquially known as 26/11, were a coordinated series of twelve Islamic terrorist attacks carried out in Mumbai, Maharashtra, India, from 26 to 29 November 2008, by ten members of Lashkar-e-Taiba. A total of 175 people died, including 166 civilians and nine of the attackers, and more than 300 people were injured.
-The attackers arrived in Mumbai via the Arabian Sea. They had departed from Karachi on a Pakistani cargo vessel, hijacked an Indian fishing trawler on the way, and ended their journey to South Mumbai's coastline on inflatable boats. Eight of the attacks were mass shootings in South Mumbai at Chhatrapati Shivaji Terminus, Trident Hotel, Taj Mahal Palace Hotel, Leopold Cafe, Cama Hospital, Nariman House, Metro Big Cinemas, and in a lane behind St. Xavier's College and the headquarters of The Times of India. In addition to the mass shootings, an explosion occurred at Mazagaon, in Mumbai's port area, and in a taxi at Vile Parle. By the early morning of 28 November, all sites except for the Taj Hotel had been secured by the Mumbai Police and security forces. On 29 November, India's National Security Guards conducted Operation Black Tornado to flush out...
+Combating Terrorism and Scoring Narrative Points - Part 1 NatStrat
 
-## 2. The Attacks of 26/11
+## 2. Does a Hindutva terror project exist? Part 1: The blasts that exposed the network - Maktoob
 
-Source: https://en.wikipedia.org/wiki/The_Attacks_of_26/11
+Source: https://news.google.com/rss/articles/CBMiwgFBVV95cUxOeDd3YXU5LXpabnBHX29iNmkzcHpjSXhhSVpEd0lhTUhRczN6X1cxdkxrQXlUNk5UTUhqSVhxTU4xZmlYSEt3TXFkeWxkVVNlQUJ0a0lhZWlieVltMkE5MGhKa1VIY3ZYVzBmeVppcG5iZkxSTEtIQ2ZCaTR6Z3BYMkNsbFRzT19DVUE5OXAzN2hNcUcySjd6SlVpQVdYQ1BpdFB5UUZWU1ZNSmhIUzljLUhIdmc5Z2MxNEdZT1pIaGlyQQ?oc=5
 
-The Attacks of 26/11 is a 2013 Indian Hindi-language action thriller film directed by Ram Gopal Varma, based on the book Kasab: The Face of 26/11 by Rommel Rodrigues about Ajmal Kasab, then sole surviving perpetrator of the 2008 Mumbai attacks. The film stars Nana Patekar as Rakesh Maria, then Joint Commissioner of Police and Sanjeev Jaiswal in his film debut, playing the role of terrorist Ajmal Kasab. Ajmal Kasab was sentenced to death in May 6th, 2010.
+Does a Hindutva terror project exist? Part 1: The blasts that exposed the network Maktoob
 
+## 3. 26/11 Mumbai terror strike: How TOI covered the deadly attacks - The Times of India
 
-== Plot ==
-Before a committee investigating the 2008 Mumbai Attacks, Rakesh Maria, the Joint Commissioner of Police, recounts the execution of the attacks, the police response, and the interrogation of the sole surviving perpetrator, Ajmal Kasab.
-On 22 November 2008, ten young Lashkar-e-Taiba militants, including Kasab, hijack an Indian fishing vessel, MV Kuber, in international waters. After killing the crew, they reach the coast of Mumbai via inflatable speedboats on the evening of 26 November. Dividing into pairs, they disperse to target high-profile locations across South Mumbai, including the CSMT, Leopold Cafe, the Taj Mahal Palace Hotel, the Oberoi Trident Hotel, Nariman House, and Cama Hospital. 
-At CSMT, Kasab and his accomplice...
+Source: https://news.google.com/rss/articles/CBMixwFBVV95cUxOdlprNjVPSHlab0c3OWFZbEhXa3BuNEJPbVkyTXYwcGx0aXFGVGh3VHBIZ2ZhU1VPZG1ybTFFZlkzSC10UXFGaVZ2NlZyOE1IWlFkOTA2a0w3OGFTVFVFdWdEelEtdVF0RkQ4d1E4Q0tPNld3YmhNNUNwUFdhWFFGVmwxampxOURGX2V1OUVTbk9TZDQ2dFVWbGpVeGd2Y0oyMzlMbXdBczVIR1pQcFRyTmFPaXB2YWxtR2ZxU1NrZ0hZZHlhREdN0gHMAUFVX3lxTE95Nm0tbmhkZFBXblRpalhiTDduS3BtZFozNmxQekgxVWhoSkZlTzJXMHJJbXhZNHZBY1dvNlpCOHowWGQ2ZzBTd0pxWGJBem1vb2RYOHF5WlVfUnA1aVExV19XR2VmWXpjVUtNdE5yY0RZd2k1OHpnVFZFWmQwekwwLVByODU2eXM0NTZQS0RUeW8xdTh1LW9kMmVpZ2c0d0IxUWhfd0pKMEFkSWJvUl9TNEF2ZmFRaVIwMGZMc29uOEhPZHluc29TZWpfVw?oc=5
 
-## 3. Aftermath of the 2008 Mumbai attacks
+26/11 Mumbai terror strike: How TOI covered the deadly attacks The Times of India
 
-Source: https://en.wikipedia.org/wiki/Aftermath_of_the_2008_Mumbai_attacks
+## 4. Compilation of Pakistani Terrorist Attacks in India: 1989-2025 - Part II - NatStrat
 
-In the aftermath of the 2008 Mumbai attacks, there were multiple and far-ranging events that were observed. Besides the immediate impact on the victims and their families, the attacks caused widespread anger among the Indian public, and condemnations from countries throughout the world.
-The immediate impact was felt on Mumbai and Maharashtra state, and throughout urban India. There were also after-effects on the Indian government, centre-state relations within India, Indo-Pakistani relations, domestic impact within Pakistan, the United States's relationships with both countries, the US-led NATO war in Afghanistan, and on the global war on terror.
-There was also impact on the region of Kashmir and this also led to the 2010 Kashmir Unrest.
+Source: https://news.google.com/rss/articles/CBMivwFBVV95cUxORXBTLUJaWXZNN3dHdXBkeHpYVVFCOTRpZnNpajVVRG9lc1VpUFl1ak1oWWJ2aVMzTDJrU2F4aWtmM0hzMjZfSVRVWjM1U0xoZ2pubU9HV0VMRmhfcWNmUjBvU0JrcVE4d2JxR0lDNXRZeFlMeVVlOEJFVXJicW5PNmpxWEUtb0FYMEk3Smx2Zk1OUnRrX0lab3Bnejg0SURXNVpybVdfY3FfUUVGbHZidmItNlhIYnN2dGNrT2xFZw?oc=5
 
+Compilation of Pakistani Terrorist Attacks in India: 1989-2025 - Part II NatStrat
 
-== Immediate impact ==
+## 5. Mumbai Rewind: Kalbadevi and its pre-Independence connection with one of Bombay’s first terrorist attacks - The Indian Express
 
+Source: https://news.google.com/rss/articles/CBMi8gFBVV95cUxQbjY5dThieGctWWlkUnFWelRKckk0M1V1M3gwMm5iMkh4NlBob201UXNWRENsX1RKeUJzNnpXZlBtOWdHcWR5YmloM3hVOXlaYlhhdDdYSUhjX25BR0ZQQzg1RXdRc3RfZ1E3MXJSV184OGJzLVVoWDhkeDlLMkhVVkhueGpocUpITy1nQmZOdktOT2laNlNSbEU3UTRHaDFwVDBiYzhucjJoNURxaTBsZF9jandDUHFMcGxhQTJwbm14aTR5NnBIbWQyZWZqTTRFM09VcXFubFUzMjFTT2tUdTN6T0oxRmRtS1NCQldKYm5MUdIB-AFBVV95cUxNdzNNVW1pcmhMRWU4LXFhTl94eEhZbzFYY2lqYmliVlVBUG9tSVBzRkxvNGtJcHNZNTFqQ25LeFhIVmFHcnlHMV90ejNHVDRuNGtjc25yMWdfcXZZV0dtZkstU0pETkdBSGVlckZuVFM1RnVwVnB4V0p6dlNETmY5SFl6bG1vMHI4UmVhaFdmd1pvZ1RQNElRSnpacWNiUC1fZVVkMFktRlM1U04tRFpVQ3VwOW9hV2xDZWVyblllc3ZDUXBmZVZNTXEycHNaaDNET2VvMzNHcjFKMHJHeWtCRm0yMlVRamNKU1NqOTVOSVNtSlNsMmVNbA?oc=5
 
-=== Impact on the attack locations ===
+Mumbai Rewind: Kalbadevi and its pre-Independence connection with one of Bombay’s first terrorist attacks The Indian Express
 
-The Leopold Cafe opened its doors to customers just four days after the attacks. The owners wanted to repair the damaged parts of the cafe, while retaining some of the damaged pieces as a tribute to those who lost their lives in the attacks.
-Security forces handed back control of the Taj Mahal Hotel to the Taj group on 1 December 2008, and work on its repairs began that same day. Celebrated...
+## 6. Were the Mumbai terror attacks a warning to Islamabad? - Rediff.com
 
-## 4. Attribution of the 2008 Mumbai attacks
+Source: https://news.google.com/rss/articles/CBMipAFBVV95cUxNSWNqTVRCbE9OYkFFMHNyMDVDMWxWQkxTYktUR1ZYTUZLYUtydURIajUxM2t1bEFwaFIwNXFHMkJWSDFrMmJPSDJ6YXF6Uk52TmhBYWxFZEViNUwxM0JzUWJrMGQ5dkRVY1EzN2tmeWdGWGU0Q0tVU2Z3S0RITXFPNnJybnRoRHBHU1NKVW1Sc1Z2aDJuREI5blJpOTdTTnJHTXpnc9IBpwFBVV95cUxQZnNKSmRSVUZNM0dWU2tybmhobnJJeWc2d0s1RklYcFRHTl8yMEJJenRmbjI4cGNnRzRXeXM1MnNUQmhPcVZVb09GWmgxRXk1VXMzLS1fc2w3YTk1Wjh1RDVsZGdabm5uNk1iQVpJYmcwcVctaEFRR2ZTeW9Xa3BoMk52S2t0X0JBb3hjYWhLbHZvdkN1cVBRS0NCT2M5eWg5ckhkOWtraw?oc=5
 
-Source: https://en.wikipedia.org/wiki/Attribution_of_the_2008_Mumbai_attacks
+Were the Mumbai terror attacks a warning to Islamabad? Rediff.com
 
-Attribution of the 2008 Mumbai attacks were first made by the Indian authorities who said that the Mumbai attacks were directed by Lashkar-e-Taiba militants inside Pakistan. American intelligence agencies also agree with this attribution. Pakistan initially contested this attribution, but agreed this was the case on 7 January 2009. To back up its accusations, the Indian government supplied a dossier to Pakistan's high commission in Delhi. The Pakistan government dismissed the dossier as "not evidence," but also announced that it had detained over a hundred members of Jamaat-ud-Dawa, a charity linked with Lashkar-e-Taiba. In February 2009, Pakistan's Interior Minister Rehman Malik agreed that "some part of the conspiracy" did take place in Pakistan.
-Moreover, Indian government officials have said that the attacks were so sophisticated that they must have had official backing from Pakistani "agencies", an accusation denied by Pakistan.
+## 7. People On Twitter Tag Anupam Kher’s ‘Hotel Mumbai’ As A Promising Watch & Give It A Thumbs Up - MensXP
 
+Source: https://news.google.com/rss/articles/CBMi3wFBVV95cUxPVDFZOWRaLTI3dEtJZXBkcVRmT1Q4TmFRcEFCYVlLS0xua3dJNzBPV2xiMkl1QmFtYkxpLU52U2tGZmRNWDdMYmI2VWx4dFQ5UjhkOG1Fa1NneVNhQzNyLUhuZ1FaVGxNWnl6d3dITVVXNnZtdkM0YzFfeWhuc1BIN1NORjFnZFZJcE5ic2VLVF9KSl9fTUdUX0VRSmFUMm9pQll1cDl3T0pNX1VvcG9nR1BQejY3S3o4UlhvQlhSU0I0OTVGTFMwcm9ld2JKUHV1b2dqZ3dNVFZkLTVfTkJF0gHkAUFVX3lxTE91WHpfbERyTHFuLUs1SmpCVlBIeXpQRDFnbUdfUFUzNVJfUVMzLVZXdk1jZ2Vac1Q4aWJveUIwZXRrRXVhQlhJYmFyRVRhV3E5cEw5UFlTTWoySEFkTkJ3OGVTZXpROHdVWU5aY3lYcUI5SWFPaGt1TVo5Nm9oVEtXclZLUlZkWW5KUlpuSXlkNnFVSDhQaW5Zb3RodFp0WjlHdjg5MTRQSFB4UE5PSndZOVQxSko2NUhuU2dvT3hmZVVoUUx1NnI2ZVNhdzljR0h1NG9NeUZYN0E2UHNrMEJDUkp1dg?oc=5
 
-== Attribution ==
+People On Twitter Tag Anupam Kher’s ‘Hotel Mumbai’ As A Promising Watch & Give It A Thumbs Up MensXP
 
-The Mumbai attacks were planned and directed by Lashkar-e-Taiba militants inside Pakistan, and carried out by ten young armed men trained and sent to Mumbai and directed from inside Pakistan via mobile phones and VoIP.
-In July 2009 Pakistani...
+## 8. A Compilation of Pakistani Terrorist Attacks in India: 1989-2025 - Part I - NatStrat
 
-## 5. Reactions to the 2008 Mumbai attacks
+Source: https://news.google.com/rss/articles/CBMivgFBVV95cUxOckNlSVphUERsaXdSQnhvQ1E2Rjh5bnBsZVJwVmh3RktqT053RDJDb255NU4xS0tYWDZ1bmZVdHhhdE1ibHQ4RDlPNHhoWTN3ZDRyTFQwSEx4cWVBQVVadzlVVmpsWGhweTh2Ync5Z3B2emhVdTkxZl9md053UkxBeVcxRkNXNTVPYTloM1NCOEpPZFFXX0dyOXU1cU5uVTJwN2VWTkZIeE96bEExS2RzbTgtT2hSdVJvVVlwSk5R?oc=5
 
-Source: https://en.wikipedia.org/wiki/Reactions_to_the_2008_Mumbai_attacks
-
-Reactions to the 2008 Mumbai attacks were on the local, national and international levels.
-Political reactions in Mumbai and throughout India included a range of resignations and political changes. Other reactions included condemnation of the attacks by an Indian Muslim organisation and Naxalites. 
-International reactions to the attacks was widespread, with many countries and international organisations condemning the attacks and expressing their condolences to the civilian victims.
-Media coverage highlighted the use of new media and internet social-networking tools (including Twitter and Flickr) in spreading information about the attacks, observing that internet coverage was often faster than more-traditional media sources.
-
-
-== India ==
-
-In a televised address Prime Minister Manmohan Singh said India would "go after" individuals and organisations behind the terrorist attacks, which were "well-planned with external linkages". In addition, the attacks were "intended to create a sense of panic by choosing high-profile targets and indiscriminately killing innocent foreigners", Singh said in a televised address to the nation. Leader of the opposition L K Advani asked the people of India...
-
-## 6. NIA court declares Hafiz Saeed, Zaki-ur-Rehman Lakhvi, six others proclaimed offenders in 26/11 Mumbai attacks conspiracy case - ANI News
-
-Source: https://news.google.com/rss/articles/CBMilgJBVV95cUxQdmwtbEg2MGJVdnNTQTNyRUZzREpmOFZhU2pGSmtEel9LSFBuZ1BqeS0xd29LakxoeVpIQ1hvSnVIQjhtUXZkTjlvRks5Z3UxaHk1ZjNlemJwblhMc1hKc1VTS0FGWXlxV2JTcVItbkQ0dVZzSmNIYmJSenRSbE02dkRyUjZneGFuX0FvcUg5YlRIcTFRQ0xEbFNuTS1DMGp3VEZPeTNrU0pYbTJhY01sM01mUjk4Vjc5bVlGVTFKbk00bEpvQUYyOW5KUVQ1UHk5eUMwTGwtYzlSUGwtQ0VSZzdOekpRa1U2T2VoQkdyTWRWRWpDLWo1c1B5STdIQjQzZEVaTWpUZklIOVVFR04yYXdaSGp5UQ?oc=5
-
-NIA court declares Hafiz Saeed, Zaki-ur-Rehman Lakhvi, six others proclaimed offenders in 26/11 Mumbai attacks conspiracy case ANI News
-
-## 7. 26/11 Mumbai Attacks: NIA Court Declares Hafiz Saeed, Lakhvi And 5 Others Absconders - NDTV Profit
-
-Source: https://news.google.com/rss/articles/CBMiwgFBVV95cUxNUkphU3NpdnYyTFdsSWpTWHpzUVg4RkluaUwwSkYtbEduZEZHbmFJbGVyYmhRdXpCQ0pRcHRtVnU2aW0yQkphRlg1UUxNdWI4TEQtLU15aERfaXlUR2poMnotakx5Z3htZS1aWjFKRlpqbDl5VC1SVk44bzFIZlNZTUFKM29sUVd6eE9OMFJhYUJhRGpZTkpPRXVUM0FvaGN1bFRlT0twYy1yUHQzNWdRWHotWm9td0lHZ3hHVWU3Q1lhdw?oc=5
-
-26/11 Mumbai Attacks: NIA Court Declares Hafiz Saeed, Lakhvi And 5 Others Absconders NDTV Profit
-
-## 8. 'Publish In Pak Newspapers': 26/11 Mastermind Hafiz Saeed Declared Fugitive - NDTV
-
-Source: https://news.google.com/rss/articles/CBMi0wFBVV95cUxPdjhWczZxU3htVmpZSjNOSkNRakZmZFFLbmVkVlFJV2Z0amx1WG1KTVFuT0lnaENLM21EZnV6c2RGRmV5OGlpYlF4SkVwTmhHVEoySmVfaWdJWThtYlVOc29lUnFwQURJNXpGd1dLRlp2NnVTN0EzOGRzVk9FYkVuYmJhX3MzTWRkd2JZdl9pNC13S2s3bi0xYnJBbzFPeEVtUGEzb3ZwWVFSMVpUSVhjVTNPS0dDS1dfTFZFdmcyYkV2a203ajgtdVZzVGNDcC1oVEJJ0gHbAUFVX3lxTE85SkNwczR0ckRoRHJQcWtsN3k5Y21nUlVkRWtROFRkZm9keU5kS1JqNlNhVnA3TGtNRmNMLWprUTBwV3B6RVp5M2tONFRmTjhoQllUQXhJZ1dsY25hMTRRV2RlREpYVnA0a3lvcDl4YXhabV9nN0pHTUtDcjE5MUROeEQ1a3hGZE04NXNNTHZVZmVtazk1Z3RYWXdVMVd3YU5xWUJrWlR2aEdEMTN6eHp4aUtaNmdWbjZJOC1BaWg2by1BSkpvc0Y3ZjVnVk4wLTVHQmh1cGNqS25Ndw?oc=5
-
-'Publish In Pak Newspapers': 26/11 Mastermind Hafiz Saeed Declared Fugitive NDTV
-
-## 9. 2008 Mumbai terror attacks: Tributes paid to martyrs on 18th anniversary - The Hindu
-
-Source: https://news.google.com/rss/articles/CBMiuAFBVV95cUxOQUpXVEpyR3IybVNVS2t1dlJjZGtHQTFRUjVMc3Z6VUZFUU0wbGktYjVVMmkxanlxS2JsdWdiT0R0bFJ4bHZ0MzRlNWJrVEFpUTJtTklfYlhITEFaT0hDTDJOVXlPS0Y1MmJFSXFtcFlFdGxSTWZpcGw0Tkt2V2duaE4zVFduSEFsWm12NWpRMEticGZEWmR4bGh1c1AyLWhVMk5DUGhqYzdmamgza3BzcTJmTFRqXzFZ0gG_AUFVX3lxTE5RWHhvMF9zY1c5UzJOY3lIQzh6cWRBLUduQnc2NTJ3eEV3bXp4dkpXYy05dVhzSUs4TXdNekc4TVlIRGJLUGtOeDBnMXVqdnY5Ym5ZWUVXaFlvbnpYMVFMaVZMQWFRcm14LXRXdGNRanBBeEFEVHJ0MmpCVy1mQngxNlBMMTRwMTBlNm4wTkQtMTFoRzlqNWRQVTZLem1salM0NU9lX2NwaU9OcWFfQUhidHk0cV9ZZ295cmtUNHdR?oc=5
-
-2008 Mumbai terror attacks: Tributes paid to martyrs on 18th anniversary The Hindu
-
-## 10. Nation pays tribute to 26/11 Mumbai terror attack victims, security personnel - News On AIR
-
-Source: https://news.google.com/rss/articles/CBMipAFBVV95cUxOVXkyTjhUSXpSMDVvSHhtcmwxbjdHdHgyYlNWeGg5bmQ3WFZGZXktNDNHd0V1eExEcXBtZlNfQ0pIaWhvV0ROOThKVzBXNEtMQ2NJYzNFQjUzTW81czJsSkNUSUk5MjNNanhLOTk0aTZsUzNGVmFOSkg3TnpzTTZucUU1VlAxWFM0RXhGTU0yNHRQdVVhSFdXbVJKQVQtRVB4NUtVVg?oc=5
-
-Nation pays tribute to 26/11 Mumbai terror attack victims, security personnel News On AIR
-
-## 11. ‘Terrorism can’t break spirit of nation united in courage’: President Murmu remembers 2008 Mumbai attacks - DD News
-
-Source: https://news.google.com/rss/articles/CBMixgFBVV95cUxOXzhQUWl0QTRfM2xyV3RXN3pvS2YyZ0hTMzFrVU5oVmg1ZlJtaVljZHh2NkxTbERhNTJEaGhSbTJKTXhRT1NWeDY3aElOOFhzU0d1M2hGZEpSNGJkTVBLbVlDTUxxaHpHeFVkU0ZVSU5EUnBhLWpsMzdCbUVKV1BDWmkwNDNvY2dXd1I5ejJGY0hWeUdqRmNxa2VwdDk5Q2hka29ab2paamwxRk4wWGFKbktTMDBIc3V4R0cxSTF4X2ZlcDQ1Wnc?oc=5
-
-‘Terrorism can’t break spirit of nation united in courage’: President Murmu remembers 2008 Mumbai attacks DD News
-
-## 12. From the Front Page: Terrorist Attacks Begin in Mumbai on Nov. 26, 2008 - The New York Times
-
-Source: https://news.google.com/rss/articles/CBMiuAFBVV95cUxPVnZoR3ROOFR5UGVjMHdVY1U0c0RJUE5uZlh6Q0hKcHItOFNuQnA3OFhHU2QzYnlITmRLQWhDOVNEa2lhR1Q4WWZSN083c0p2a21xRjZHV0NWY3IyZ1U1d2swQWRLWjFkR3NpQ181eDJUcW9zUG5LQU9YYUstdWM2d0c0Qk9QZkVBWUhkMGZFZkNOYXNkcVBqZl9oNExNT29LaVlkVGdRNHRxUGhzeGo0Y25NVmFWbjRt?oc=5
-
-From the Front Page: Terrorist Attacks Begin in Mumbai on Nov. 26, 2008 The New York Times
-
-## 13. 18 Years After 26/11, Is India Finally Winning the War Against Terror? - The Diplomat – Asia-Pacific Current Affairs Magazine
-
-Source: https://news.google.com/rss/articles/CBMiowFBVV95cUxOc3lLNUsza3d1d1RKTzRRRVdwZDh3QkgxWXpEdGplcEZoeTFjaE5UT2tCb0kwdkl6eUYzQlRqd1FqUGFkUkFuUGg2Tng0czVfVGFjcGVDVURWOHhZd1hZdnFoZHJhNGcyTDVJbHlOajczdlY2MFU2U1N3elU1LTBOcEZhbzRkNHFzMk1OeUxST2MtSjVlLUxGb0d0WEQtdE5Sb3ZB?oc=5
-
-18 Years After 26/11, Is India Finally Winning the War Against Terror? The Diplomat – Asia-Pacific Current Affairs Magazine
+A Compilation of Pakistani Terrorist Attacks in India: 1989-2025 - Part I NatStrat
 
