@@ -20,28 +20,28 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install edge-tts
+
       - name: Generate 6 Hindi Voiceovers
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python - <<'PY'
           import os
           import re
-          import json
-          import time
-          import base64
-          import urllib.request
-          import urllib.error
+          import asyncio
+          import subprocess
+          import edge_tts
           import wave
 
-          API_KEY = os.environ["GEMINI_API_KEY"]
-
-          SCRIPT_FILE = "final_script.md"
+          VOICE = "hi-IN-SwaraNeural"
           OUTPUT_DIR = "voiceovers"
 
           os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-          with open(SCRIPT_FILE, "r", encoding="utf-8") as f:
+          with open("final_script.md", encoding="utf-8") as f:
               content = f.read()
 
           scenes = re.findall(
@@ -54,129 +54,84 @@ jobs:
                   f"Expected 6 voiceovers, found {len(scenes)}"
               )
 
-          URL = (
-              "https://generativelanguage.googleapis.com/"
-              "v1beta/models/gemini-3.8-flash-tts:generateContent"
-              f"?key={API_KEY}"
-          )
+          async def generate_audio(text, output):
+              communicate = edge_tts.Communicate(
+                  text,
+                  VOICE,
+                  rate="+0%",
+                  volume="+0%"
+              )
+              await communicate.save(output)
 
           for index, text in enumerate(scenes, 1):
 
-              output_file = (
+              mp3_file = (
+                  f"{OUTPUT_DIR}/scene_{index:02d}.mp3"
+              )
+
+              wav_file = (
                   f"{OUTPUT_DIR}/scene_{index:02d}.wav"
               )
 
-              print(f"Generating Scene {index}/6")
+              if os.path.exists(wav_file):
+                  try:
+                      with wave.open(wav_file, "rb") as wav:
+                          if (
+                              wav.getnchannels() == 1
+                              and wav.getsampwidth() == 2
+                              and wav.getframerate() == 24000
+                              and wav.getnframes() > 0
+                          ):
+                              print(f"Skipping existing Scene {index}")
+                              continue
+                  except Exception:
+                      pass
 
-              payload = {
-                  "contents": [{
-                      "parts": [{
-                          "text": text.strip()
-                      }]
-                  }],
-                  "generationConfig": {
-                      "responseModalities": ["AUDIO"],
-                      "speechConfig": {
-                          "voiceConfig": {
-                              "prebuiltVoiceConfig": {
-                                  "voiceName": "Kore"
-                              }
-                          }
-                      }
-                  }
-              }
+                  os.remove(wav_file)
 
-              request = urllib.request.Request(
-                  URL,
-                  data=json.dumps(payload).encode("utf-8"),
-                  headers={
-                      "Content-Type": "application/json"
-                  },
-                  method="POST"
+              print(f"Generating Hindi Voiceover {index}/6")
+
+              asyncio.run(
+                  generate_audio(text.strip(), mp3_file)
               )
 
-              try:
-                  with urllib.request.urlopen(
-                      request, timeout=180
-                  ) as response:
-                      result = json.loads(
-                          response.read().decode("utf-8")
-                      )
-
-              except urllib.error.HTTPError as error:
-                  details = error.read().decode(
-                      "utf-8", errors="replace"
-                  )
-                  print(details[:3000])
-
-                  if error.code == 429:
-                      raise SystemExit(
-                          "Gemini quota exceeded. "
-                          "Wait for quota reset before retrying."
-                      )
-
-                  raise SystemExit(
-                      f"Gemini API error: HTTP {error.code}"
-                  )
-
-              parts = (
-                  result.get("candidates", [{}])[0]
-                  .get("content", {})
-                  .get("parts", [])
+              subprocess.run(
+                  [
+                      "ffmpeg",
+                      "-y",
+                      "-i", mp3_file,
+                      "-ac", "1",
+                      "-ar", "24000",
+                      "-c:a", "pcm_s16le",
+                      wav_file
+                  ],
+                  check=True
               )
 
-              audio_data = None
-              mime_type = ""
-
-              for part in parts:
-                  inline = part.get("inlineData")
-                  if inline and inline.get("data"):
-                      audio_data = inline["data"]
-                      mime_type = inline.get(
-                          "mimeType", ""
-                      )
-                      break
-
-              if not audio_data:
-                  print(json.dumps(result, indent=2)[:3000])
-                  raise SystemExit(
-                      f"No audio returned for Scene {index}"
-                  )
-
-              audio_bytes = base64.b64decode(audio_data)
-
-              if audio_bytes.startswith(b"RIFF"):
-                  with open(output_file, "wb") as f:
-                      f.write(audio_bytes)
-
-              else:
-                  print(
-                      f"Wrapping raw PCM audio: {mime_type}"
-                  )
-
-                  with wave.open(output_file, "wb") as wav:
-                      wav.setnchannels(1)
-                      wav.setsampwidth(2)
-                      wav.setframerate(24000)
-                      wav.writeframes(audio_bytes)
-
-              with wave.open(output_file, "rb") as wav:
-                  if (
-                      wav.getnchannels() != 1
-                      or wav.getsampwidth() != 2
-                      or wav.getframerate() != 24000
-                  ):
+              with wave.open(wav_file, "rb") as wav:
+                  if wav.getnframes() == 0:
                       raise SystemExit(
-                          f"Unexpected WAV format: {output_file}"
+                          f"Empty audio: Scene {index}"
                       )
 
-              print(f"SUCCESS: {output_file}")
+              os.remove(mp3_file)
 
-              if index < 6:
-                  time.sleep(2)
+              print(f"SUCCESS: {wav_file}")
 
-          print("All 6 WAV voiceovers generated successfully!")
+          print("All 6 Hindi voiceovers generated!")
           PY
+
+      - name: Verify all 6 voiceovers
+        run: |
+          for n in 1 2 3 4 5 6; do
+            i=$(printf "%02d" "$n")
+            test -s "voiceovers/scene_${i}.wav" || {
+              echo "Missing audio scene_${i}.wav"
+              exit 1
+            }
+          done
+
+          echo "All 6 voiceovers verified."
 
       - name: Save voiceovers to GitHub
         run: |
