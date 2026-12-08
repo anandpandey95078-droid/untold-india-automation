@@ -1,181 +1,298 @@
 
-name: Generate 6 AI Images - Untold India
+name: Untold India AI Research and Script
 
 on:
   workflow_dispatch:
+    inputs:
+      topic:
+        description: "Enter your Reel topic"
+        required: true
+        default: "26/11 Mumbai Terror Attacks - 2008"
+        type: string
 
 permissions:
   contents: write
 
 jobs:
-  generate-images:
+  generate-script:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |
-          python -m pip install requests pillow
+      - name: Install Python dependency
+        run: pip install requests
 
-      - name: Generate 6 AI Images with Cloudflare
+      - name: Research topic and generate Hindi script
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ inputs.topic }}
         run: |
+          set -euo pipefail
+
           python - <<'PY'
           import os
           import re
-          import base64
-          import time
           import requests
-          from io import BytesIO
-          from PIL import Image, ImageOps
+          from pathlib import Path
 
-          os.makedirs("ai_visuals", exist_ok=True)
+          api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+          topic = os.environ.get("TOPIC", "").strip()
 
-          with open("final_script.md", encoding="utf-8") as f:
-              script = f.read()
+          if not api_key:
+              raise SystemExit("ERROR: GEMINI_API_KEY secret is missing.")
 
-          scenes = re.findall(
-              r"Visual Prompt:\s*(.+)",
+          if not topic:
+              raise SystemExit("ERROR: Topic is empty.")
+
+          print("Topic:", topic)
+          print("Starting Google Search research...")
+
+          prompt = f"""
+          You are the research assistant and Hindi documentary scriptwriter
+          for a YouTube and Facebook page called Untold India.
+
+          TOPIC: {topic}
+
+          IMPORTANT RESEARCH INSTRUCTIONS:
+
+          1. Research this topic using Google Search.
+          2. Prefer reliable sources such as government websites,
+             official institutions, established news organizations,
+             museums and credible historical references.
+          3. Verify important dates, names and claims using reliable sources.
+          4. Do not invent facts, statistics, quotes or events.
+          5. If reliable information is unavailable, leave it out.
+          6. Use the research to write an original Hindi documentary script.
+          7. The script must be suitable for a Reel of approximately
+             30 seconds.
+          8. Create exactly six scenes.
+          9. Each scene must contain one short Hindi Voice-over.
+          10. Each scene must contain one detailed English Visual Prompt.
+          11. Visual prompts must be suitable for AI image generation.
+          12. Keep visuals realistic, cinematic and respectful.
+          13. Avoid misleading, graphic or sensational imagery.
+          14. If the topic concerns a real mass-casualty attack,
+              do not describe attack-specific timings, entry points,
+              attacker movements, action sequences or weapon details.
+              Keep the focus on historical context, victims, response
+              and remembrance.
+          15. Do not include unsupported casualty comparisons or rankings.
+          16. End with a suitable closing and a request to follow Untold India.
+
+          OUTPUT FORMAT:
+
+          # {topic} – 30 Second Reel
+
+          Scene 1
+          Voice-over: Hindi narration
+          Visual Prompt: Detailed English visual description
+
+          Scene 2
+          Voice-over: Hindi narration
+          Visual Prompt: Detailed English visual description
+
+          Continue in exactly the same format through Scene 6.
+
+          IMPORTANT:
+          Return only the script in the requested format.
+          Do not add research explanations before or after the script.
+          """
+
+          url = (
+              "https://generativelanguage.googleapis.com/"
+              "v1beta/models/gemini-3.5-flash-lite:generateContent"
+          )
+
+          response = requests.post(
+              url,
+              headers={
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": api_key
+              },
+              json={
+                  "contents": [
+                      {
+                          "parts": [
+                              {"text": prompt}
+                          ]
+                      }
+                  ],
+                  "tools": [
+                      {
+                          "googleSearch": {}
+                      }
+                  ],
+                  "generationConfig": {
+                      "temperature": 0.4,
+                      "maxOutputTokens": 5000
+                  }
+              },
+              timeout=180
+          )
+
+          if not response.ok:
+              raise SystemExit(
+                  f"Gemini API error {response.status_code}: "
+                  f"{response.text[:3000]}"
+              )
+
+          data = response.json()
+
+          try:
+              script = data["candidates"][0]["content"]["parts"][0]["text"]
+          except (KeyError, IndexError, TypeError):
+              raise SystemExit(
+                  "Gemini returned no usable script: "
+                  + str(data)[:2000]
+              )
+
+          # Extract Google Search sources used by Gemini.
+          metadata = (
+              data.get("candidates", [{}])[0]
+              .get("groundingMetadata", {})
+          )
+
+          chunks = metadata.get("groundingChunks", [])
+          sources = []
+
+          for chunk in chunks:
+              web_data = chunk.get("web", {})
+              uri = web_data.get("uri", "")
+              title = web_data.get("title", "")
+
+              if uri and uri not in [item[1] for item in sources]:
+                  sources.append((title or uri, uri))
+
+          if not sources:
+              raise SystemExit(
+                  "No Google Search source metadata was returned. "
+                  "Stopping to avoid saving an unverified research script."
+              )
+
+          # Clean Markdown code fences if Gemini adds them.
+          script = script.strip()
+          script = re.sub(
+              r"(?im)^\s*```(?:markdown|md)?\s*$",
+              "",
+              script
+          ).strip()
+
+          # Normalize headings if labels appear on the same line.
+          script = re.sub(
+              r"(?i)(Scene\s+[1-6])\s+(?=Voice-over:)",
+              r"\1\n",
               script
           )
 
-          if len(scenes) != 6:
-              raise SystemExit(
-                  f"Expected 6 visual prompts, found {len(scenes)}"
+          # Find all six scene headings.
+          matches = list(
+              re.finditer(
+                  r"(?im)^\s*Scene\s+([1-6])\s*:?\s*$",
+                  script
               )
-
-          token = os.environ["CLOUDFLARE_API_TOKEN"].strip()
-          account_id = os.environ["CLOUDFLARE_ACCOUNT_ID"].strip()
-
-          if not token or not account_id:
-              raise SystemExit("Cloudflare secrets are missing.")
-
-          url = (
-              f"https://api.cloudflare.com/client/v4/accounts/"
-              f"{account_id}/ai/run/"
-              "@cf/black-forest-labs/flux-1-schnell"
           )
 
-          headers = {
-              "Authorization": f"Bearer {token}",
-              "Content-Type": "application/json"
-          }
-
-          for i, prompt in enumerate(scenes, 1):
-
-              output = f"ai_visuals/scene_{i:02d}.jpg"
-
-              if os.path.exists(output):
-                  try:
-                      with Image.open(output) as existing:
-                          existing.verify()
-                      print(f"Skipping existing image: Scene {i}")
-                      continue
-                  except Exception:
-                      print(f"Replacing invalid image: Scene {i}")
-                      os.remove(output)
-
-              print(f"Generating AI Image {i}/6")
-
-              full_prompt = (
-                  "Create one photorealistic cinematic historical "
-                  "documentary image of India. Vertical portrait "
-                  "composition, 9:16 aspect ratio. Show the main "
-                  "subject clearly, realistic Indian architecture, "
-                  "natural textures, detailed environment, cinematic "
-                  "lighting, historically appropriate details. "
-                  "No text, captions, watermark, logos, collage "
-                  "or multiple panels. Scene: " + prompt
+          if len(matches) != 6:
+              raise SystemExit(
+                  f"Expected exactly 6 scenes, found {len(matches)}."
               )
 
-              payload = {
-                  "prompt": full_prompt[:2048],
-                  "steps": 4
-              }
+          if [int(m.group(1)) for m in matches] != [1, 2, 3, 4, 5, 6]:
+              raise SystemExit("Scene numbers must be in order from 1 to 6.")
 
-              response = requests.post(
-                  url,
-                  headers=headers,
-                  json=payload,
-                  timeout=300
+          scenes = []
+
+          for index, match in enumerate(matches):
+              start = match.end()
+              end = (
+                  matches[index + 1].start()
+                  if index + 1 < len(matches)
+                  else len(script)
               )
 
-              if not response.ok:
-                  print("Cloudflare API error:", response.text[:2000])
-                  response.raise_for_status()
+              block = script[start:end].strip()
 
-              data = response.json()
-
-              image_data = (
-                  data.get("result", {}).get("image")
-                  or data.get("image")
+              parsed = re.search(
+                  r"(?is)Voice-over:\s*(.*?)\s*Visual Prompt:\s*(.*)",
+                  block
               )
 
-              if not image_data:
-                  print("Unexpected API response:", str(data)[:2000])
+              if not parsed:
                   raise SystemExit(
-                      f"No image returned for Scene {i}"
+                      f"Scene {index + 1} is missing Voice-over "
+                      "or Visual Prompt."
                   )
 
-              image_bytes = base64.b64decode(image_data)
+              voiceover = parsed.group(1).strip()
+              visual = parsed.group(2).strip()
 
-              image = Image.open(
-                  BytesIO(image_bytes)
-              ).convert("RGB")
+              if not voiceover or not visual:
+                  raise SystemExit(
+                      f"Scene {index + 1} has an empty field."
+                  )
 
-              image = ImageOps.fit(
-                  image,
-                  (1080, 1920),
-                  method=Image.Resampling.LANCZOS
+              scenes.append(
+                  f"Scene {index + 1}\n"
+                  f"Voice-over: {voiceover}\n"
+                  f"Visual Prompt: {visual}"
               )
 
-              image.save(
-                  output,
-                  "JPEG",
-                  quality=92,
-                  optimize=True
-              )
+          # Build a clean, consistent script file.
+          title_match = re.search(r"(?m)^# .+$", script)
+          title = (
+              title_match.group(0).strip()
+              if title_match
+              else f"# {topic} – 30 Second Reel"
+          )
 
-              print(
-                  f"SUCCESS: {output} "
-                  f"({image.width}x{image.height})"
-              )
+          final_script = title + "\n\n" + "\n\n".join(scenes) + "\n"
 
-              if i < 6:
-                  time.sleep(3)
+          Path("final_script.md").write_text(
+              final_script,
+              encoding="utf-8"
+          )
 
-          print("SUCCESS: All 6 AI images are ready.")
+          # Save research source links for review.
+          research_text = [
+              "# Research Notes",
+              "",
+              f"Topic: {topic}",
+              "",
+              "Research was generated using Gemini with Google Search grounding.",
+              "",
+              "## Sources returned by Google Search",
+              ""
+          ]
+
+          for title, uri in sources:
+              research_text.append(f"- [{title}]({uri})")
+
+          research_text.append("")
+
+          Path("research_notes.md").write_text(
+              "\n".join(research_text),
+              encoding="utf-8"
+          )
+
+          print("SUCCESS: Research completed.")
+          print("SUCCESS: Six-scene script generated.")
+          print("SUCCESS: Research source links saved.")
+          print("Updated final_script.md")
+          print("Updated research_notes.md")
           PY
 
-      - name: Verify all 6 images
-        run: |
-          for n in 1 2 3 4 5 6; do
-            i=$(printf "%02d" "$n")
-
-            test -s "ai_visuals/scene_${i}.jpg" || {
-              echo "Missing image: scene_${i}.jpg"
-              exit 1
-            }
-
-            python -c "from PIL import Image; im=Image.open('ai_visuals/scene_${i}.jpg'); im.verify()"
-          done
-
-          echo "All 6 AI images verified."
-
-      - name: Save AI Images to GitHub
+      - name: Commit updated script and research
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add ai_visuals/
+          git add final_script.md research_notes.md
 
           if git diff --cached --quiet; then
-            echo "No new AI images to save."
+            echo "No changes to commit."
           else
-            git commit -m "Generate 6 AI visuals for Untold India"
+            git commit -m "AI research and generate Reel script"
             git push
           fi
