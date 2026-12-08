@@ -64,10 +64,7 @@ jobs:
                   }
               )
 
-              with urllib.request.urlopen(
-                  request,
-                  timeout=30
-              ) as response:
+              with urllib.request.urlopen(request, timeout=30) as response:
                   return response.read().decode(
                       "utf-8",
                       errors="replace"
@@ -104,7 +101,6 @@ jobs:
                       "utf-8",
                       errors="replace"
                   )
-
                   raise SystemExit(
                       f"Cloudflare API error {error.code}: {details}"
                   )
@@ -122,9 +118,7 @@ jobs:
               )
 
               if not result:
-                  raise SystemExit(
-                      "ERROR: AI returned an empty response."
-                  )
+                  raise SystemExit("ERROR: AI returned an empty response.")
 
               return result
 
@@ -143,7 +137,7 @@ jobs:
               )
 
               text = re.sub(
-                  r"^(?:voice[\s-]*over)\s*:\s*",
+                  r"^(?:voice[\s-]*over|voiceover|narration)\s*[:：\-–]\s*",
                   "",
                   text,
                   flags=re.IGNORECASE
@@ -151,7 +145,6 @@ jobs:
 
               text = text.strip('"“”\' ')
               text = re.sub(r"\s+", " ", text)
-
               return text.strip()
 
           def word_count(text):
@@ -161,18 +154,18 @@ jobs:
               return bool(re.search(r"[A-Za-z]", text))
 
           def get_scenes(raw_script):
+              # Remove Markdown code fences
               raw_script = re.sub(
-                  r"^\s*```[a-zA-Z0-9_-]*\s*",
+                  r"```[a-zA-Z0-9_-]*",
                   "",
-                  raw_script,
-                  flags=re.MULTILINE
+                  raw_script
               )
+              raw_script = raw_script.replace("```", "")
 
               lines = raw_script.splitlines()
 
               heading_pattern = re.compile(
-                  r"^(?:scene|दृश्य)\s*([1-6])"
-                  r"(?:\s*[:\-–]\s*)?$",
+                  r"^(?:scene|दृश्य)\s*([1-6])\s*[:\-–]?\s*$",
                   re.IGNORECASE
               )
 
@@ -186,7 +179,7 @@ jobs:
                   if not match:
                       match = re.fullmatch(
                           r"(?:\d+[.)]\s*)?"
-                          r"(?:scene|दृश्य)\s*([1-6])\s*:?",
+                          r"(?:scene|दृश्य)\s*([1-6])\s*[:\-–]?",
                           normalized,
                           re.IGNORECASE
                       )
@@ -194,7 +187,7 @@ jobs:
                   if match:
                       number = int(match.group(1))
 
-                      # Ignore duplicate consecutive headings.
+                      # Ignore consecutive duplicate headings
                       if (
                           all_headings
                           and all_headings[-1][1] == number
@@ -205,34 +198,22 @@ jobs:
                           (line_index, number)
                       )
 
-              # Select the first complete sequence 1-6.
-              selected = []
+              # Accept flexible label spellings and punctuation
+              voice_pattern = re.compile(
+                  r"^(?:voice[\s-]*over|voiceover|narration|"
+                  r"वॉइस[\s-]*ओवर|वॉयस[\s-]*ओवर)"
+                  r"\s*[:：\-–]\s*(.*)$",
+                  re.IGNORECASE
+              )
 
-              for i in range(len(all_headings) - 5):
-                  candidate = all_headings[i:i + 6]
+              visual_pattern = re.compile(
+                  r"^(?:visual[\s-]*prompt|visual description|"
+                  r"दृश्य[\s-]*विवरण)"
+                  r"\s*[:：\-–]\s*(.*)$",
+                  re.IGNORECASE
+              )
 
-                  numbers = [
-                      number for _, number in candidate
-                  ]
-
-                  if numbers == [1, 2, 3, 4, 5, 6]:
-                      selected = candidate
-                      break
-
-              if len(selected) != 6:
-                  raise ValueError(
-                      "No complete sequence of six scenes found."
-                  )
-
-              scenes = []
-
-              for index, (start, scene_number) in enumerate(selected):
-
-                  if index + 1 < len(selected):
-                      end = selected[index + 1][0]
-                  else:
-                      end = len(lines)
-
+              def extract_block(start, end, scene_number):
                   block = lines[start + 1:end]
 
                   voice_text = ""
@@ -241,18 +222,12 @@ jobs:
                   for line in block:
                       normalized = clean_line(line)
 
-                      voice_match = re.match(
-                          r"^voice[\s-]*over"
-                          r"(?:\s*\([^)]*\))?\s*:\s*(.*)$",
-                          normalized,
-                          re.IGNORECASE
-                      )
+                      # Remove bold formatting around labels
+                      normalized = normalized.replace("**", "")
+                      normalized = normalized.replace("__", "")
 
-                      visual_match = re.match(
-                          r"^visual\s*prompt\s*:\s*(.*)$",
-                          normalized,
-                          re.IGNORECASE
-                      )
+                      voice_match = voice_pattern.match(normalized)
+                      visual_match = visual_pattern.match(normalized)
 
                       if voice_match and not voice_text:
                           voice_text = voice_match.group(1).strip()
@@ -260,18 +235,58 @@ jobs:
                       if visual_match and not visual_text:
                           visual_text = visual_match.group(1).strip()
 
+                  voice_text = clean_voice(voice_text)
+                  visual_text = visual_text.strip('"“”\' ')
+
                   if not voice_text or not visual_text:
-                      raise ValueError(
-                          f"Scene {scene_number} is incomplete."
+                      return None
+
+                  return {
+                      "number": scene_number,
+                      "voice": voice_text,
+                      "visual": visual_text
+                  }
+
+              # Find a complete six-scene sequence
+              for i in range(len(all_headings) - 5):
+                  candidate = all_headings[i:i + 6]
+
+                  numbers = [
+                      number for _, number in candidate
+                  ]
+
+                  if numbers != [1, 2, 3, 4, 5, 6]:
+                      continue
+
+                  scenes = []
+                  complete = True
+
+                  for index, (start, scene_number) in enumerate(candidate):
+                      if index + 1 < len(candidate):
+                          end = candidate[index + 1][0]
+                      else:
+                          end = len(lines)
+
+                      scene = extract_block(
+                          start,
+                          end,
+                          scene_number
                       )
 
-                  scenes.append({
-                      "number": scene_number,
-                      "voice": clean_voice(voice_text),
-                      "visual": visual_text.strip('" ')
-                  })
+                      if scene is None:
+                          complete = False
+                          break
 
-              return scenes
+                      scenes.append(scene)
+
+                  if complete and len(scenes) == 6:
+                      print("Complete six-scene sequence found.")
+                      return scenes
+
+              raise ValueError(
+                  "Could not find six complete scenes with "
+                  "Voice-over and Visual Prompt."
+              )
 
           print("TOPIC:", topic)
           print("STEP 1: Collecting research sources...")
@@ -333,16 +348,10 @@ jobs:
                           })
 
                   except Exception as error:
-                      print(
-                          "Wikipedia article skipped:",
-                          str(error)
-                      )
+                      print("Wikipedia article skipped:", str(error))
 
           except Exception as error:
-              print(
-                  "Wikipedia search unavailable:",
-                  str(error)
-              )
+              print("Wikipedia search unavailable:", str(error))
 
           # Google News RSS
           print("STEP 2: Collecting news references...")
@@ -363,9 +372,7 @@ jobs:
               for item in root.findall(".//item")[:8]:
                   title = item.findtext("title", "")
                   link = item.findtext("link", "")
-                  description = item.findtext(
-                      "description", ""
-                  )
+                  description = item.findtext("description", "")
 
                   description = html.unescape(description)
                   description = re.sub(
@@ -387,10 +394,7 @@ jobs:
                       })
 
           except Exception as error:
-              print(
-                  "Google News RSS unavailable:",
-                  str(error)
-              )
+              print("Google News RSS unavailable:", str(error))
 
           # Remove duplicate URLs
           unique_sources = {}
@@ -402,14 +406,9 @@ jobs:
           sources = list(unique_sources.values())
 
           if not sources:
-              raise SystemExit(
-                  "ERROR: No research sources found."
-              )
+              raise SystemExit("ERROR: No research sources found.")
 
-          print(
-              "Research sources collected:",
-              len(sources)
-          )
+          print("Research sources collected:", len(sources))
 
           research_text = "\n\n".join(
               "SOURCE: " + source["title"]
@@ -418,78 +417,75 @@ jobs:
               for source in sources
           )
 
-          # Generate script
           prompt = f"""
-          You are a professional Hindi documentary writer.
+          You are a professional Hindi documentary scriptwriter.
 
           TOPIC: {topic}
 
           RESEARCH MATERIAL:
-          {research_text[:18000]}
+          {research_text[:16000]}
 
-          Write exactly SIX scenes for a short documentary Reel.
+          Create exactly six scenes for a short documentary Reel.
 
-          IMPORTANT LANGUAGE RULE:
-          Every Voice-over MUST be written in Hindi Devanagari.
-          Never use Roman Hindi.
-          Never write English translations.
+          LANGUAGE:
+          - Voice-over must be in Hindi Devanagari only.
+          - Never use Roman Hindi.
+          - Never include English translations.
 
-          NARRATION RULES:
-          - Each scene: maximum 6 Hindi words.
-          - Total narration: maximum 36 words.
-          - One short sentence per scene.
-          - Simple natural Hindi.
-          - Do not invent facts, dates or numbers.
+          NARRATION:
+          - Maximum 6 words in each scene.
+          - Maximum 36 words in total.
+          - One short natural sentence per scene.
+          - Use only supported facts.
+          - Never invent dates, names or numbers.
 
-          VISUAL RULES:
+          VISUALS:
           - Visual Prompt must be in English.
-          - Respectful documentary-style visuals.
+          - Use respectful documentary-style descriptions.
           - No sensationalism.
 
-          HISTORICAL SAFETY:
-          For terrorist attacks, do not describe exact attack
-          times, entry points, attacker movements, positions,
-          weapons or operational sequences.
+          SAFETY:
+          For terrorist attacks, do not describe exact attack times,
+          entry points, attacker movements, positions, weapons,
+          or operational sequences.
           Focus on historical context, public impact, response,
           remembrance and prevention.
 
-          OUTPUT RULES:
-          - Exactly six scenes.
-          - No duplicate headings.
-          - No code.
-          - No explanations or notes.
-          - No email, name or signature.
-          - Stop after Scene 6.
+          OUTPUT:
+          - No code blocks.
+          - No Python code.
+          - No introduction or conclusion outside the six scenes.
+          - No notes, email, signature or explanations.
+          - Do not repeat any scene.
 
-          REQUIRED FORMAT:
+          Follow this exact format:
 
           Scene 1
-          Voice-over: [Hindi in Devanagari]
+          Voice-over: [Hindi sentence]
           Visual Prompt: [English description]
 
           Scene 2
-          Voice-over: [Hindi in Devanagari]
+          Voice-over: [Hindi sentence]
           Visual Prompt: [English description]
 
           Scene 3
-          Voice-over: [Hindi in Devanagari]
+          Voice-over: [Hindi sentence]
           Visual Prompt: [English description]
 
           Scene 4
-          Voice-over: [Hindi in Devanagari]
+          Voice-over: [Hindi sentence]
           Visual Prompt: [English description]
 
           Scene 5
-          Voice-over: [Hindi in Devanagari]
+          Voice-over: [Hindi sentence]
           Visual Prompt: [English description]
 
           Scene 6
-          Voice-over: [Hindi in Devanagari]
+          Voice-over: [Hindi sentence]
           Visual Prompt: [English description]
           """
 
           print("STEP 3: Generating Hindi script...")
-
           script = ask_ai(prompt)
 
           print("STEP 4: Parsing AI output...")
@@ -498,68 +494,97 @@ jobs:
               scenes = get_scenes(script)
 
           except ValueError as error:
-              print("First parsing attempt failed:", str(error))
-              print("Requesting a clean six-scene response...")
+              print("First response format issue:", str(error))
+              print("Requesting a clean response...")
 
               retry_prompt = f"""
-              Rewrite the following response as exactly six scenes.
+              Convert the following content into exactly six scenes.
 
-              Topic: {topic}
+              TOPIC: {topic}
 
-              Original response:
-              {script[:10000]}
+              ORIGINAL AI RESPONSE:
+              {script[:9000]}
 
-              Follow these rules:
-              - Exactly one heading for each scene.
-              - Headings must be Scene 1 through Scene 6.
-              - Voice-over must be Hindi Devanagari only.
+              Return exactly this structure, without Markdown:
+
+              Scene 1
+              Voice-over: Hindi Devanagari sentence
+              Visual Prompt: English description
+
+              Scene 2
+              Voice-over: Hindi Devanagari sentence
+              Visual Prompt: English description
+
+              Scene 3
+              Voice-over: Hindi Devanagari sentence
+              Visual Prompt: English description
+
+              Scene 4
+              Voice-over: Hindi Devanagari sentence
+              Visual Prompt: English description
+
+              Scene 5
+              Voice-over: Hindi Devanagari sentence
+              Visual Prompt: English description
+
+              Scene 6
+              Voice-over: Hindi Devanagari sentence
+              Visual Prompt: English description
+
+              Rules:
+              - Exactly one heading per scene.
               - Maximum 6 words per voice-over.
-              - Maximum 36 words total.
-              - Visual Prompt must be in English.
-              - No code, no explanations, no notes.
+              - Maximum 36 narration words total.
+              - Hindi Devanagari only in voice-over.
+              - English only in visual prompts.
+              - No repeated scenes.
+              - No code, notes or explanations.
               - Do not invent facts.
-              - Do not repeat scenes.
-
-              Return only the six scenes in the required format.
               """
 
-              script = ask_ai(retry_prompt, max_tokens=1500)
-              scenes = get_scenes(script)
-
-          print("Selected six scenes.")
-          print("Duplicate headings ignored.")
-
-          # Correct each narration separately
-          for scene in scenes:
-              original = scene["voice"]
-
-              needs_rewrite = (
-                  word_count(original) > 7
-                  or has_latin(original)
+              script = ask_ai(
+                  retry_prompt,
+                  max_tokens=1500
               )
 
-              if needs_rewrite:
+              try:
+                  scenes = get_scenes(script)
+              except ValueError as retry_error:
+                  print("Second response also failed:", str(retry_error))
+                  print("AI OUTPUT DEBUG:")
+                  print(script[:6000])
+                  raise SystemExit(
+                      "ERROR: AI did not return six complete scenes. "
+                      "Existing final_script.md was not changed."
+                  )
+
+          print("Six complete scenes selected.")
+
+          # Correct narration and enforce word limits
+          for scene in scenes:
+              voice = scene["voice"]
+
+              if word_count(voice) > 7 or has_latin(voice):
                   print(
-                      "Correcting narration for Scene",
-                      scene["number"]
+                      "Correcting Scene",
+                      scene["number"],
+                      "narration..."
                   )
 
                   correction_prompt = f"""
-                  Rewrite this narration for a Hindi documentary.
+                  Rewrite this narration as one short Hindi sentence.
 
                   Topic: {topic}
-                  Scene: {scene["number"]}
-                  Original narration: {original}
+                  Original: {voice}
 
-                  STRICT RULES:
-                  - Write only in Hindi Devanagari.
+                  Rules:
+                  - Hindi Devanagari only.
                   - Maximum 6 words.
-                  - Preserve the supported factual meaning.
-                  - Do not invent any facts.
+                  - Preserve factual meaning.
+                  - Do not invent facts.
                   - No Roman Hindi.
-                  - No English words.
-                  - No translation.
-                  - Return only one short sentence.
+                  - No English translation.
+                  - Return only the sentence.
                   """
 
                   corrected = ask_ai(
@@ -575,36 +600,37 @@ jobs:
 
                   if not corrected_lines:
                       raise SystemExit(
-                          "ERROR: AI returned empty corrected narration."
+                          "ERROR: Empty corrected narration."
                       )
 
-                  corrected = clean_voice(corrected_lines[0])
-                  scene["voice"] = corrected
+                  voice = clean_voice(corrected_lines[0])
 
-              # Final narration checks
-              voice = scene["voice"]
+                  scene["voice"] = voice
 
-              if has_latin(voice):
+              if not scene["voice"]:
                   raise SystemExit(
-                      f"ERROR: Scene {scene['number']} still "
-                      "contains Roman/English text."
+                      f"ERROR: Scene {scene['number']} narration is empty."
                   )
 
-              if word_count(voice) > 7:
+              if has_latin(scene["voice"]):
                   raise SystemExit(
-                      f"ERROR: Scene {scene['number']} exceeds "
-                      "7 words after correction."
+                      f"ERROR: Scene {scene['number']} contains "
+                      "Roman or English narration."
                   )
 
-              if not voice:
-                  raise SystemExit(
-                      f"ERROR: Scene {scene['number']} is empty."
-                  )
-
-              if not re.search(r"[\u0900-\u097F]", voice):
+              if not re.search(
+                  r"[\u0900-\u097F]",
+                  scene["voice"]
+              ):
                   raise SystemExit(
                       f"ERROR: Scene {scene['number']} is not "
-                      "written in Devanagari Hindi."
+                      "in Devanagari Hindi."
+                  )
+
+              if word_count(scene["voice"]) > 7:
+                  raise SystemExit(
+                      f"ERROR: Scene {scene['number']} exceeds "
+                      "the 7-word limit."
                   )
 
               if not scene["visual"]:
@@ -612,8 +638,19 @@ jobs:
                       f"ERROR: Scene {scene['number']} has no visual prompt."
                   )
 
-          # Check placeholders
-          all_content = " ".join(
+          total_words = sum(
+              word_count(scene["voice"])
+              for scene in scenes
+          )
+
+          if total_words > 42:
+              raise SystemExit(
+                  f"ERROR: Total narration is {total_words} words. "
+                  "Maximum allowed is 42."
+              )
+
+          # Reject unwanted placeholders
+          final_content = " ".join(
               scene["voice"] + " " + scene["visual"]
               for scene in scenes
           )
@@ -621,31 +658,14 @@ jobs:
           if re.search(
               r"\[your\s+(name|email|phone|address|website|"
               r"linkedin|portfolio|bio)",
-              all_content,
+              final_content,
               re.IGNORECASE
           ):
               raise SystemExit(
                   "ERROR: Placeholder detected. Script not saved."
               )
 
-          total_words = sum(
-              word_count(scene["voice"])
-              for scene in scenes
-          )
-
-          print("Final narration word count:", total_words)
-
-          if len(scenes) != 6:
-              raise SystemExit(
-                  "ERROR: Final script must contain six scenes."
-              )
-
-          if total_words > 42:
-              raise SystemExit(
-                  "ERROR: Total narration exceeds 42 words."
-              )
-
-          # Create final script
+          # Build final script
           final_script = (
               f"# {topic} – 30 Second Reel\n\n"
           )
@@ -657,7 +677,7 @@ jobs:
                   f"Visual Prompt: {scene['visual']}\n\n"
               )
 
-          # Save only after all validation passes
+          # Write files only after validation
           with open(
               "final_script.md",
               "w",
@@ -665,7 +685,6 @@ jobs:
           ) as file:
               file.write(final_script)
 
-          # Save research references
           with open(
               "research_notes.md",
               "w",
@@ -676,10 +695,9 @@ jobs:
               file.write(f"Topic: {topic}\n\n")
 
               file.write(
-                  "Research references are starting points. "
-                  "Important historical claims should be checked "
-                  "against reliable independent sources before "
-                  "publishing.\n\n"
+                  "These references are research leads, not "
+                  "independent verification of every claim. "
+                  "Verify important historical facts before publishing.\n\n"
               )
 
               for number, source in enumerate(sources, 1):
@@ -695,9 +713,10 @@ jobs:
 
           print("SUCCESS: final_script.md updated.")
           print("SUCCESS: research_notes.md updated.")
-          print("SUCCESS: Exactly six scenes validated.")
-          print("SUCCESS: Hindi Devanagari narration validated.")
-          print("SUCCESS: Voice-over word limits validated.")
+          print("SUCCESS: Six complete scenes validated.")
+          print("SUCCESS: Devanagari narration validated.")
+          print("SUCCESS: Word limits validated.")
+          print("Total narration words:", total_words)
 
           PY
 
