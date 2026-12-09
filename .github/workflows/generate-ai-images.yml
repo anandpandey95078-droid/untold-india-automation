@@ -4,12 +4,15 @@ name: Generate AI Images
 on:
   workflow_dispatch:
 
+  workflow_call:
+
 permissions:
   contents: write
 
 jobs:
   generate-images:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -24,6 +27,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -euo pipefail
+
           python - <<'PY'
           import os
           import re
@@ -42,7 +47,9 @@ jobs:
           account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
 
           if not api_token or not account_id:
-              raise SystemExit("ERROR: Cloudflare GitHub Secrets are missing.")
+              raise SystemExit(
+                  "ERROR: Cloudflare GitHub Secrets are missing."
+              )
 
           with open(script_file, "r", encoding="utf-8") as f:
               script = f.read()
@@ -55,7 +62,8 @@ jobs:
 
           if len(prompts) != 6:
               raise SystemExit(
-                  f"ERROR: Expected exactly 6 Visual Prompts, found {len(prompts)}."
+                  f"ERROR: Expected exactly 6 Visual Prompts, "
+                  f"found {len(prompts)}."
               )
 
           os.makedirs(output_dir, exist_ok=True)
@@ -79,16 +87,7 @@ jobs:
                   f"scene_{index:02d}.jpg"
               )
 
-              if os.path.exists(output_file):
-                  try:
-                      with Image.open(output_file) as existing:
-                          existing.verify()
-                      print(f"Scene {index}: Valid image already exists. Skipping.")
-                      continue
-                  except Exception:
-                      print(f"Scene {index}: Existing image is invalid. Regenerating.")
-
-              print(f"Generating AI image for Scene {index}...")
+              print(f"Generating fresh AI image for Scene {index}...")
 
               payload = {
                   "prompt": prompt,
@@ -96,12 +95,18 @@ jobs:
                   "height": 1024
               }
 
-              response = requests.post(
-                  api_url,
-                  headers=headers,
-                  json=payload,
-                  timeout=180
-              )
+              try:
+                  response = requests.post(
+                      api_url,
+                      headers=headers,
+                      json=payload,
+                      timeout=180
+                  )
+              except requests.RequestException as error:
+                  raise SystemExit(
+                      f"ERROR: Cloudflare request failed for "
+                      f"Scene {index}: {error}"
+                  )
 
               if response.status_code != 200:
                   print("Cloudflare API error:")
@@ -110,7 +115,12 @@ jobs:
                       f"ERROR: Image generation failed for Scene {index}."
                   )
 
-              result = response.json()
+              try:
+                  result = response.json()
+              except ValueError:
+                  raise SystemExit(
+                      f"ERROR: Invalid JSON response for Scene {index}."
+                  )
 
               if not result.get("success"):
                   print(result)
@@ -148,9 +158,14 @@ jobs:
 
                   with Image.open(output_file) as check:
                       if check.size != (1080, 1920):
-                          raise ValueError("Incorrect image dimensions.")
+                          raise ValueError(
+                              "Incorrect image dimensions."
+                          )
+                      check.verify()
 
-                  print(f"Scene {index}: Image saved successfully.")
+                  print(
+                      f"Scene {index}: Fresh image saved successfully."
+                  )
 
               except Exception as error:
                   raise SystemExit(
@@ -171,18 +186,26 @@ jobs:
               with Image.open(path) as image:
                   image.verify()
 
-          print("SUCCESS: All six AI images are ready.")
+              with Image.open(path) as image:
+                  if image.size != (1080, 1920):
+                      raise SystemExit(
+                          f"ERROR: Incorrect dimensions for {path}"
+                      )
+
+          print("SUCCESS: All six fresh AI images are ready.")
           PY
 
       - name: Save AI images to GitHub
         run: |
+          set -euo pipefail
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add ai_visuals/
 
           if git diff --cached --quiet; then
-            echo "No new AI images to save."
+            echo "Images were generated, but no file changes detected."
           else
             git commit -m "Generate six Untold India AI images"
             git push
