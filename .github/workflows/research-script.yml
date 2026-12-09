@@ -25,8 +25,10 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Checkout repository
+      - name: Checkout latest repository files
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Research and Generate Script
         env:
@@ -63,6 +65,9 @@ jobs:
               + "/ai/run/@cf/meta/llama-3.1-8b-instruct"
           )
 
+          MAX_SCENE_WORDS = 12
+          MAX_TOTAL_WORDS = 60
+
           def fetch(url):
               request = urllib.request.Request(
                   url,
@@ -71,7 +76,7 @@ jobs:
               with urllib.request.urlopen(request, timeout=30) as response:
                   return response.read().decode("utf-8", errors="replace")
 
-          def ask_ai(prompt, max_tokens=1800):
+          def ask_ai(prompt, max_tokens=2200):
               payload = json.dumps({
                   "prompt": prompt,
                   "max_tokens": max_tokens,
@@ -259,31 +264,27 @@ jobs:
 
           def convert_to_devanagari(text, scene_number):
               prompt = f"""
-          Convert the following Roman Hindi or English-mixed narration
-          into natural Hindi written ONLY in Devanagari script.
+          Rewrite this narration in natural Hindi written ONLY in Devanagari.
 
           Topic: {topic}
           Scene: {scene_number}
           Original narration: {text}
 
-          Instructions:
-          - Preserve the original meaning.
-          - Do not add any new facts.
+          Rules:
+          - Preserve the meaning and important information.
+          - Do not invent facts.
+          - Maximum {MAX_SCENE_WORDS} words.
           - Use simple, natural Hindi.
-          - Maximum 7 words.
-          - Write all Hindi words in Devanagari letters.
-          - Do not use Roman Hindi.
-          - Do not use English words.
-          - Do not write a heading or explanation.
-          - Return only the corrected Hindi sentence.
+          - No Roman Hindi or English words.
+          - Return only the Hindi narration.
 
           Example:
-          Input: Mumbai mein hamla hua.
-          Output: मुंबई में हमला हुआ।
+          Mumbai mein hamla hua.
+          मुंबई में हमला हुआ।
           """
 
-              for attempt in range(2):
-                  response = ask_ai(prompt, max_tokens=120)
+              for attempt in range(3):
+                  response = ask_ai(prompt, max_tokens=180)
 
                   print(
                       f"Scene {scene_number} correction attempt "
@@ -301,20 +302,30 @@ jobs:
                   if candidates:
                       corrected = candidates[0]
 
-                      if word_count(corrected) <= 7:
+                      if word_count(corrected) <= MAX_SCENE_WORDS:
                           return corrected
 
                       prompt = f"""
-          Shorten this Hindi sentence to maximum 7 words.
+          Shorten this Hindi narration to maximum {MAX_SCENE_WORDS} words.
           Keep it entirely in Devanagari.
-          Preserve the meaning. Return only the sentence:
+          Preserve the main meaning. Return only the sentence:
 
           {corrected}
           """
 
+                  else:
+                      prompt = f"""
+          Translate this narration into natural Hindi Devanagari.
+          Use no Roman or English words.
+          Maximum {MAX_SCENE_WORDS} words.
+          Return only the Hindi sentence:
+
+          {text}
+          """
+
               raise ValueError(
-                  f"Scene {scene_number}: AI did not return "
-                  "valid Devanagari Hindi."
+                  f"Scene {scene_number}: Could not produce valid "
+                  f"Devanagari narration within {MAX_SCENE_WORDS} words."
               )
 
           print("TOPIC:", topic)
@@ -442,22 +453,26 @@ jobs:
           RESEARCH MATERIAL:
           {research_text[:16000]}
 
-          Write exactly six scenes for a short documentary Reel.
+          Write exactly six informative scenes for a 30-second documentary Reel.
 
           VOICE-OVER RULES:
           - Hindi Devanagari script only.
-          - No Roman Hindi.
-          - No English words in narration.
-          - Maximum 7 words per scene.
-          - Maximum 42 narration words total.
-          - Simple, natural Hindi.
+          - No Roman Hindi or English words.
+          - Maximum {MAX_SCENE_WORDS} words per scene.
+          - Aim for 8 to 10 meaningful words per scene.
+          - Maximum {MAX_TOTAL_WORDS} narration words in total.
+          - Use simple, natural and informative Hindi.
+          - Each scene must communicate a useful fact or idea.
+          - Avoid vague headings or incomplete phrases.
           - Use only facts supported by the research.
           - Do not invent dates, names or numbers.
 
           VISUAL PROMPTS:
           - Write in English.
-          - Respectful documentary-style visuals.
-          - No sensationalism.
+          - Give six distinct, relevant documentary visuals.
+          - Use respectful, historically appropriate imagery.
+          - Avoid sensationalism and graphic imagery.
+          - Do not depict unverified damage or invented events.
 
           SAFETY:
           For terrorist attacks, do not describe exact attack times,
@@ -477,27 +492,27 @@ jobs:
           Use this exact format:
 
           Scene 1
-          Voice-over: [Hindi Devanagari sentence]
+          Voice-over: [Hindi Devanagari narration]
           Visual Prompt: [English description]
 
           Scene 2
-          Voice-over: [Hindi Devanagari sentence]
+          Voice-over: [Hindi Devanagari narration]
           Visual Prompt: [English description]
 
           Scene 3
-          Voice-over: [Hindi Devanagari sentence]
+          Voice-over: [Hindi Devanagari narration]
           Visual Prompt: [English description]
 
           Scene 4
-          Voice-over: [Hindi Devanagari sentence]
+          Voice-over: [Hindi Devanagari narration]
           Visual Prompt: [English description]
 
           Scene 5
-          Voice-over: [Hindi Devanagari sentence]
+          Voice-over: [Hindi Devanagari narration]
           Visual Prompt: [English description]
 
           Scene 6
-          Voice-over: [Hindi Devanagari sentence]
+          Voice-over: [Hindi Devanagari narration]
           Visual Prompt: [English description]
           """
 
@@ -524,40 +539,42 @@ jobs:
           Follow this exact format:
 
           Scene 1
-          Voice-over: Hindi Devanagari sentence
+          Voice-over: Hindi Devanagari narration
           Visual Prompt: English description
 
           Scene 2
-          Voice-over: Hindi Devanagari sentence
+          Voice-over: Hindi Devanagari narration
           Visual Prompt: English description
 
           Scene 3
-          Voice-over: Hindi Devanagari sentence
+          Voice-over: Hindi Devanagari narration
           Visual Prompt: English description
 
           Scene 4
-          Voice-over: Hindi Devanagari sentence
+          Voice-over: Hindi Devanagari narration
           Visual Prompt: English description
 
           Scene 5
-          Voice-over: Hindi Devanagari sentence
+          Voice-over: Hindi Devanagari narration
           Visual Prompt: English description
 
           Scene 6
-          Voice-over: Hindi Devanagari sentence
+          Voice-over: Hindi Devanagari narration
           Visual Prompt: English description
 
           Rules:
           - Exactly six scenes.
           - Hindi Devanagari narration only.
-          - Maximum 7 words per narration.
+          - Maximum {MAX_SCENE_WORDS} words per narration.
+          - Aim for 8 to 10 meaningful words per scene.
+          - Maximum {MAX_TOTAL_WORDS} narration words total.
           - English visual prompts.
           - No repeated scenes.
           - No code or explanations.
           - Do not invent facts.
           """
 
-              script = ask_ai(retry_prompt, max_tokens=1800)
+              script = ask_ai(retry_prompt, max_tokens=2200)
               scenes = get_scenes(script)
 
           print("Six complete scenes selected.")
@@ -583,10 +600,20 @@ jobs:
                       "valid Devanagari Hindi."
                   )
 
-              if word_count(voice) > 7:
+              if word_count(voice) > MAX_SCENE_WORDS:
+                  print(
+                      f"Scene {scene['number']} exceeds the word limit. "
+                      "Shortening..."
+                  )
+                  voice = convert_to_devanagari(
+                      voice,
+                      scene["number"]
+                  )
+
+              if word_count(voice) > MAX_SCENE_WORDS:
                   raise SystemExit(
                       f"ERROR: Scene {scene['number']} exceeds "
-                      "7 words after correction."
+                      f"{MAX_SCENE_WORDS} words after correction."
                   )
 
               if not scene["visual"].strip():
@@ -597,7 +624,8 @@ jobs:
               scene["voice"] = voice
 
               print(
-                  f"Scene {scene['number']} validated: {voice}"
+                  f"Scene {scene['number']} validated "
+                  f"({word_count(voice)} words): {voice}"
               )
 
           total_words = sum(
@@ -605,10 +633,10 @@ jobs:
               for scene in scenes
           )
 
-          if total_words > 42:
+          if total_words > MAX_TOTAL_WORDS:
               raise SystemExit(
                   f"ERROR: Total narration is {total_words} words. "
-                  "Maximum allowed is 42."
+                  f"Maximum allowed is {MAX_TOTAL_WORDS}."
               )
 
           print("STEP 6: Building final script...")
@@ -651,7 +679,7 @@ jobs:
           print("SUCCESS: research_notes.md updated.")
           print("SUCCESS: Exactly six scenes validated.")
           print("SUCCESS: All narration is Devanagari Hindi.")
-          print("SUCCESS: Narration word limits validated.")
+          print("SUCCESS: Scene word limits validated.")
           print("Total narration words:", total_words)
 
           PY
