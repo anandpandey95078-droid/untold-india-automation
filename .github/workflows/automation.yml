@@ -1,11 +1,11 @@
 
-name: Untold India Automation
+name: Untold India Master Automation
 
 on:
   workflow_dispatch:
     inputs:
       topic:
-        description: "Enter your Reel topic"
+        description: "Enter your video topic"
         required: true
         type: string
 
@@ -14,26 +14,26 @@ permissions:
 
 jobs:
   research:
-    name: 1. Research and Generate Hindi Script
+    name: Research and Generate Hindi Script
     uses: ./.github/workflows/research-script.yml
     with:
       topic: ${{ inputs.topic }}
     secrets: inherit
 
-  images:
-    name: 2. Generate AI Images
+  generate-images:
+    name: Generate 6 AI Images
     needs: research
     uses: ./.github/workflows/generate-ai-images.yml
     secrets: inherit
 
-  voiceovers:
-    name: 3. Generate Hindi Voiceovers
-    needs: images
+  generate-voiceovers:
+    name: Generate 6 Hindi Voiceovers
+    needs: generate-images
     uses: ./.github/workflows/voiceover.yml
     secrets: inherit
 
   create-reel:
-    name: 4. Create Final Reel
-    needs: voiceovers
+    name: Create Final 30 Second Reel
+    needs: generate-voiceovers
     uses: ./.github/workflows/create-reel.yml
     secrets: inherit
