@@ -5,22 +5,22 @@ Voice-over: 26/11 की घटना का इतिहास
 Visual Prompt: A map of Mumbai with the Taj Mahal Palace Hotel marked
 
 Scene 2
-Voice-over: आतंकवादी हमले के बाद की घटनाएं
-Visual Prompt: A photo of the Taj Mahal Palace Hotel with a damaged facade
+Voice-over: आतंकवादी हमले की घटना का वर्णन
+Visual Prompt: A photo of the Taj Mahal Palace Hotel with a red "X" marked on it
 
 Scene 3
-Voice-over: भारत सरकार की प्रतिक्रिया
-Visual Prompt: A photo of the Indian Prime Minister at a press conference
+Voice-over: भारतीय सेना की प्रतिक्रिया
+Visual Prompt: A photo of Indian soldiers in action during the 26/11 attacks
 
 Scene 4
-Voice-over: दुनिया भर में प्रतिक्रियाएं
-Visual Prompt: A photo of world leaders condemning the attacks
+Voice-over: मुंबई के नागरिकों की प्रतिक्रिया
+Visual Prompt: A photo of a group of people mourning and paying their respects
 
 Scene 5
-Voice-over: आतंकवाद के खिलाफ लड़ाई
-Visual Prompt: A photo of Indian security forces in action
+Voice-over: आतंकवाद के प्रति भारत की प्रतिक्रिया
+Visual Prompt: A photo of Indian Prime Minister Manmohan Singh addressing the nation
 
 Scene 6
-Voice-over: शहीदों की याद में
-Visual Prompt: A photo of a memorial service for the victims
+Voice-over: आतंकवाद के प्रति सावधानी और सतर्कता
+Visual Prompt: A photo of a security checkpoint with a sign that reads "Security Check
 
