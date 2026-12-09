@@ -1,302 +1,189 @@
 
-name: Research and Generate Hindi Script
+name: Generate AI Images
 
 on:
   workflow_dispatch:
-    inputs:
-      topic:
-        description: "Enter the Reel topic"
-        required: true
-        type: string
 
 permissions:
   contents: write
 
 jobs:
-  generate-script:
+  generate-images:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Research topic and generate script
+      - name: Install dependencies
+        run: |
+          python -m pip install requests pillow
+
+      - name: Generate six AI images using Cloudflare FLUX
         env:
-          TOPIC: ${{ inputs.topic }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          set -euo pipefail
-
           python - <<'PY'
           import os
           import re
-          import json
-          import time
-          import urllib.parse
-          import urllib.request
-          import urllib.error
-          import xml.etree.ElementTree as ET
+          import io
+          import base64
+          import requests
+          from PIL import Image, ImageOps
 
-          topic = os.environ["TOPIC"].strip()
-          token = os.environ["CLOUDFLARE_API_TOKEN"].strip()
-          account = os.environ["CLOUDFLARE_ACCOUNT_ID"].strip()
+          script_file = "final_script.md"
+          output_dir = "ai_visuals"
 
-          if not topic:
-              raise SystemExit("Topic is empty.")
-          if not token or not account:
-              raise SystemExit("Cloudflare GitHub Secrets are missing.")
+          if not os.path.exists(script_file):
+              raise SystemExit("ERROR: final_script.md not found.")
 
-          def fetch(url):
-              req = urllib.request.Request(
-                  url,
-                  headers={"User-Agent": "UntoldIndiaResearchBot/1.0"}
-              )
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  return response.read().decode("utf-8", errors="replace")
+          api_token = os.environ.get("CLOUDFLARE_API_TOKEN")
+          account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
 
-          print("Topic:", topic)
-          print("Collecting public research sources...")
+          if not api_token or not account_id:
+              raise SystemExit("ERROR: Cloudflare GitHub Secrets are missing.")
 
-          sources = []
+          with open(script_file, "r", encoding="utf-8") as f:
+              script = f.read()
 
-          # Wikipedia search and article extracts
-          wiki_url = (
-              "https://en.wikipedia.org/w/api.php?"
-              + urllib.parse.urlencode({
-                  "action": "query",
-                  "list": "search",
-                  "srsearch": topic,
-                  "srlimit": 5,
-                  "format": "json"
-              })
+          prompts = re.findall(
+              r"^\s*(?:\*\*)?Visual Prompt(?:\*\*)?\s*:\s*(.+?)\s*$",
+              script,
+              flags=re.IGNORECASE | re.MULTILINE
           )
 
-          try:
-              wiki_data = json.loads(fetch(wiki_url))
-              for item in wiki_data.get("query", {}).get("search", []):
-                  title = item.get("title", "")
-                  page_url = (
-                      "https://en.wikipedia.org/wiki/"
-                      + urllib.parse.quote(title.replace(" ", "_"))
-                  )
-                  extract_url = (
-                      "https://en.wikipedia.org/w/api.php?"
-                      + urllib.parse.urlencode({
-                          "action": "query",
-                          "prop": "extracts",
-                          "explaintext": 1,
-                          "exsectionformat": "plain",
-                          "titles": title,
-                          "format": "json"
-                      })
-                  )
-                  try:
-                      page_data = json.loads(fetch(extract_url))
-                      pages = page_data.get("query", {}).get("pages", {})
-                      page = next(iter(pages.values()), {})
-                      extract = page.get("extract", "")
-                      if extract:
-                          sources.append({
-                              "title": title,
-                              "url": page_url,
-                              "text": extract[:5000]
-                          })
-                  except Exception as error:
-                      print("Wikipedia article skipped:", title, str(error))
-          except Exception as error:
-              print("Wikipedia search failed:", str(error))
-
-          # Google News RSS search
-          print("Collecting news search results...")
-          news_url = (
-              "https://news.google.com/rss/search?"
-              + urllib.parse.urlencode({
-                  "q": topic,
-                  "hl": "en-IN",
-                  "gl": "IN",
-                  "ceid": "IN:en"
-              })
-          )
-
-          try:
-              root = ET.fromstring(fetch(news_url))
-              for item in root.findall(".//item")[:8]:
-                  title = item.findtext("title", "")
-                  link = item.findtext("link", "")
-                  description = item.findtext("description", "")
-                  if title:
-                      clean_description = re.sub(
-                          r"<[^>]+>", " ", description
-                      )
-                      sources.append({
-                          "title": title,
-                          "url": link,
-                          "text": clean_description[:1200]
-                      })
-          except Exception as error:
-              print("News RSS search failed:", str(error))
-
-          # Remove duplicate URLs
-          unique = {}
-          for source in sources:
-              if source["url"]:
-                  unique[source["url"]] = source
-          sources = list(unique.values())
-
-          if not sources:
+          if len(prompts) != 6:
               raise SystemExit(
-                  "No research sources found. Script was not generated."
+                  f"ERROR: Expected exactly 6 Visual Prompts, found {len(prompts)}."
               )
 
-          print("Research sources collected:", len(sources))
+          os.makedirs(output_dir, exist_ok=True)
 
-          research_text = "\n\n".join(
-              f"SOURCE: {s['title']}\nURL: {s['url']}\n"
-              f"INFORMATION: {s['text']}"
-              for s in sources
-          )
-
-          prompt = f"""
-          You are the Hindi documentary script writer for Untold India.
-
-          TOPIC: {topic}
-
-          RESEARCH MATERIAL FROM PUBLIC SOURCES:
-          {research_text[:22000]}
-
-          TASK:
-          Create one accurate Hindi voice-over script for a vertical
-          documentary Reel of approximately 30 seconds.
-
-          RULES:
-          1. Use only facts supported by the research material.
-          2. Do not invent dates, names, statistics, quotes or events.
-          3. If a fact is uncertain or sources disagree, leave it out.
-          4. Write simple, natural Hindi suitable for narration.
-          5. Create exactly 6 scenes.
-          6. Each voice-over should be short enough for a 30-second Reel.
-          7. Each visual prompt must be in English and describe a
-             realistic, relevant documentary-style image.
-          8. Do not include source URLs inside scene lines.
-          9. Avoid sensationalism.
-          10. For terrorism or mass-casualty topics, do not describe
-              attack timings, entry points, attacker movements,
-              positioning, weapons or operational sequences.
-          11. Focus on historical context, public impact, response,
-              remembrance and prevention where relevant.
-
-          OUTPUT FORMAT:
-          # {topic} – 30 Second Reel
-
-          Scene 1
-          Voice-over: Hindi narration.
-          Visual Prompt: English image prompt.
-
-          Scene 2
-          Voice-over: Hindi narration.
-          Visual Prompt: English image prompt.
-
-          Continue exactly until Scene 6.
-
-          Output only the script. Do not add explanations.
-          """
-
-          print("Generating script using Cloudflare Workers AI...")
+          model = "@cf/black-forest-labs/flux-1-schnell"
 
           api_url = (
-              "https://api.cloudflare.com/client/v4/accounts/"
-              + account
-              + "/ai/run/@cf/meta/llama-3.1-8b-instruct"
+              f"https://api.cloudflare.com/client/v4/accounts/"
+              f"{account_id}/ai/run/{model}"
           )
 
-          payload = json.dumps({
-              "prompt": prompt,
-              "max_tokens": 1800,
-              "temperature": 0.3
-          }).encode("utf-8")
+          headers = {
+              "Authorization": f"Bearer {api_token}",
+              "Content-Type": "application/json"
+          }
 
-          request = urllib.request.Request(
-              api_url,
-              data=payload,
-              headers={
-                  "Authorization": "Bearer " + token,
-                  "Content-Type": "application/json"
-              },
-              method="POST"
-          )
+          for index, prompt in enumerate(prompts, start=1):
 
-          try:
-              with urllib.request.urlopen(request, timeout=120) as response:
-                  ai_data = json.loads(response.read().decode("utf-8"))
-          except urllib.error.HTTPError as error:
-              details = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(
-                  f"Cloudflare AI API error {error.code}: {details}"
+              output_file = os.path.join(
+                  output_dir,
+                  f"scene_{index:02d}.jpg"
               )
 
-          if not ai_data.get("success", False):
-              raise SystemExit(
-                  "Cloudflare AI failed: " + json.dumps(ai_data.get("errors", []))
+              if os.path.exists(output_file):
+                  try:
+                      with Image.open(output_file) as existing:
+                          existing.verify()
+                      print(f"Scene {index}: Valid image already exists. Skipping.")
+                      continue
+                  except Exception:
+                      print(f"Scene {index}: Existing image is invalid. Regenerating.")
+
+              print(f"Generating AI image for Scene {index}...")
+
+              payload = {
+                  "prompt": prompt,
+                  "width": 576,
+                  "height": 1024
+              }
+
+              response = requests.post(
+                  api_url,
+                  headers=headers,
+                  json=payload,
+                  timeout=180
               )
 
-          script = ai_data.get("result", {}).get("response", "").strip()
+              if response.status_code != 200:
+                  print("Cloudflare API error:")
+                  print(response.text[:2000])
+                  raise SystemExit(
+                      f"ERROR: Image generation failed for Scene {index}."
+                  )
 
-          if not script:
-              raise SystemExit("Cloudflare AI returned an empty script.")
+              result = response.json()
 
-          # Validate exactly six scenes and required fields
-          scene_matches = re.findall(
-              r"(?im)^\s*Scene\s+[1-6]\s*$", script
-          )
+              if not result.get("success"):
+                  print(result)
+                  raise SystemExit(
+                      f"ERROR: Cloudflare did not generate Scene {index}."
+                  )
 
-          if len(scene_matches) != 6:
-              raise SystemExit(
-                  "Script validation failed: expected exactly 6 scenes. "
-                  "No files were updated."
+              image_data = result.get("result", {}).get("image")
+
+              if not image_data:
+                  print(result)
+                  raise SystemExit(
+                      f"ERROR: No image data received for Scene {index}."
+                  )
+
+              try:
+                  image_bytes = base64.b64decode(image_data)
+
+                  image = Image.open(
+                      io.BytesIO(image_bytes)
+                  ).convert("RGB")
+
+                  image = ImageOps.fit(
+                      image,
+                      (1080, 1920),
+                      method=Image.Resampling.LANCZOS
+                  )
+
+                  image.save(
+                      output_file,
+                      format="JPEG",
+                      quality=92,
+                      optimize=True
+                  )
+
+                  with Image.open(output_file) as check:
+                      if check.size != (1080, 1920):
+                          raise ValueError("Incorrect image dimensions.")
+
+                  print(f"Scene {index}: Image saved successfully.")
+
+              except Exception as error:
+                  raise SystemExit(
+                      f"ERROR: Could not process Scene {index}: {error}"
+                  )
+
+          print("\nChecking all six AI images...")
+
+          for index in range(1, 7):
+              path = os.path.join(
+                  output_dir,
+                  f"scene_{index:02d}.jpg"
               )
 
-          if len(re.findall(r"(?im)^\s*Voice-over\s*:", script)) != 6:
-              raise SystemExit(
-                  "Script validation failed: expected 6 Voice-over lines."
-              )
+              if not os.path.exists(path):
+                  raise SystemExit(f"ERROR: Missing {path}")
 
-          if len(re.findall(r"(?im)^\s*Visual Prompt\s*:", script)) != 6:
-              raise SystemExit(
-                  "Script validation failed: expected 6 Visual Prompt lines."
-              )
+              with Image.open(path) as image:
+                  image.verify()
 
-          with open("final_script.md", "w", encoding="utf-8") as file:
-              file.write(script + "\n")
-
-          with open("research_notes.md", "w", encoding="utf-8") as file:
-              file.write("# Research Notes\n\n")
-              file.write(f"Topic: {topic}\n\n")
-              file.write(
-                  "Research collected from public Wikipedia search "
-                  "results and Google News RSS. These sources are "
-                  "reference material and should be checked for "
-                  "important historical claims.\n\n"
-              )
-              for index, source in enumerate(sources, 1):
-                  file.write(f"## {index}. {source['title']}\n")
-                  file.write(f"Source: {source['url']}\n\n")
-                  file.write(source["text"][:1500] + "\n\n")
-
-          print("SUCCESS: final_script.md updated.")
-          print("SUCCESS: research_notes.md updated.")
-          print("Validated exactly 6 scenes.")
+          print("SUCCESS: All six AI images are ready.")
           PY
 
-      - name: Commit generated script and research
+      - name: Save AI images to GitHub
         run: |
-          set -e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add final_script.md research_notes.md
+
+          git add ai_visuals/
+
           if git diff --cached --quiet; then
-            echo "No file changes to commit."
+            echo "No new AI images to save."
           else
-            git commit -m "Generate researched Hindi reel script"
+            git commit -m "Generate six Untold India AI images"
             git push
           fi
