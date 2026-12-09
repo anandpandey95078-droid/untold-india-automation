@@ -15,8 +15,10 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
+      - name: Checkout latest repository files
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Install dependencies
         run: |
@@ -47,9 +49,7 @@ jobs:
           account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
 
           if not api_token or not account_id:
-              raise SystemExit(
-                  "ERROR: Cloudflare GitHub Secrets are missing."
-              )
+              raise SystemExit("ERROR: Cloudflare GitHub Secrets are missing.")
 
           with open(script_file, "r", encoding="utf-8") as f:
               script = f.read()
@@ -62,8 +62,7 @@ jobs:
 
           if len(prompts) != 6:
               raise SystemExit(
-                  f"ERROR: Expected exactly 6 Visual Prompts, "
-                  f"found {len(prompts)}."
+                  f"ERROR: Expected exactly 6 Visual Prompts, found {len(prompts)}."
               )
 
           os.makedirs(output_dir, exist_ok=True)
@@ -89,10 +88,9 @@ jobs:
 
               print(f"Generating fresh AI image for Scene {index}...")
 
+              # FLUX API payload: width and height intentionally removed.
               payload = {
-                  "prompt": prompt,
-                  "width": 576,
-                  "height": 1024
+                  "prompt": prompt
               }
 
               try:
@@ -104,8 +102,7 @@ jobs:
                   )
               except requests.RequestException as error:
                   raise SystemExit(
-                      f"ERROR: Cloudflare request failed for "
-                      f"Scene {index}: {error}"
+                      f"ERROR: Cloudflare request failed for Scene {index}: {error}"
                   )
 
               if response.status_code != 200:
@@ -158,14 +155,10 @@ jobs:
 
                   with Image.open(output_file) as check:
                       if check.size != (1080, 1920):
-                          raise ValueError(
-                              "Incorrect image dimensions."
-                          )
+                          raise ValueError("Incorrect image dimensions.")
                       check.verify()
 
-                  print(
-                      f"Scene {index}: Fresh image saved successfully."
-                  )
+                  print(f"Scene {index}: Image saved successfully.")
 
               except Exception as error:
                   raise SystemExit(
@@ -192,7 +185,7 @@ jobs:
                           f"ERROR: Incorrect dimensions for {path}"
                       )
 
-          print("SUCCESS: All six fresh AI images are ready.")
+          print("SUCCESS: All six AI images are ready.")
           PY
 
       - name: Save AI images to GitHub
@@ -205,7 +198,7 @@ jobs:
           git add ai_visuals/
 
           if git diff --cached --quiet; then
-            echo "Images were generated, but no file changes detected."
+            echo "No image changes detected."
           else
             git commit -m "Generate six Untold India AI images"
             git push
