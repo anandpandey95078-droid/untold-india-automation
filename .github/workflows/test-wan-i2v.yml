@@ -24,7 +24,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install gradio_client
+          pip install gradio_client requests
 
       - name: Generate video using Wan 2.2
         run: |
@@ -75,16 +75,17 @@ jobs:
 
           print("Generation result:", result)
 
-          # Find returned video file
           candidates = []
 
           def collect_files(item):
               if isinstance(item, str):
                   if item.lower().split("?")[0].endswith(".mp4"):
                       candidates.append(item)
+
               elif isinstance(item, dict):
                   for value in item.values():
                       collect_files(value)
+
               elif isinstance(item, (list, tuple)):
                   for value in item:
                       collect_files(value)
@@ -95,7 +96,8 @@ jobs:
           saved = False
 
           for candidate in candidates:
-              if candidate.startswith("http://") or candidate.startswith("https://"):
+
+              if candidate.startswith(("http://", "https://")):
                   response = requests.get(candidate, timeout=180)
                   response.raise_for_status()
                   output.write_bytes(response.content)
@@ -103,6 +105,7 @@ jobs:
                   break
 
               source = Path(candidate)
+
               if source.is_file():
                   shutil.copy2(source, output)
                   saved = True
@@ -116,8 +119,9 @@ jobs:
           if output.stat().st_size == 0:
               raise RuntimeError("Generated MP4 is empty.")
 
-          print(f"Video saved: {output}")
-          print(f"File size: {output.stat().st_size} bytes")
+          print("Video successfully saved:", output)
+          print("File size:", output.stat().st_size, "bytes")
+
           PY
 
           python generate_video.py
