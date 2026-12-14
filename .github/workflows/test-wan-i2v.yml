@@ -66,7 +66,7 @@ jobs:
               quality=6,
               scheduler="UniPCMultistep",
               flow_shift=3,
-              frame_multiplier="16",
+              frame_multiplier=16,
               safe_mode=True,
               lora_groups=[],
               video_component=True,
@@ -81,11 +81,9 @@ jobs:
               if isinstance(item, str):
                   if item.lower().split("?")[0].endswith(".mp4"):
                       candidates.append(item)
-
               elif isinstance(item, dict):
                   for value in item.values():
                       collect_files(value)
-
               elif isinstance(item, (list, tuple)):
                   for value in item:
                       collect_files(value)
@@ -96,7 +94,6 @@ jobs:
           saved = False
 
           for candidate in candidates:
-
               if candidate.startswith(("http://", "https://")):
                   response = requests.get(candidate, timeout=180)
                   response.raise_for_status()
@@ -105,7 +102,6 @@ jobs:
                   break
 
               source = Path(candidate)
-
               if source.is_file():
                   shutil.copy2(source, output)
                   saved = True
@@ -121,7 +117,6 @@ jobs:
 
           print("Video successfully saved:", output)
           print("File size:", output.stat().st_size, "bytes")
-
           PY
 
           python generate_video.py
