@@ -25,9 +25,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests pillow
 
-      - name: Generate six AI images using Gemini
+      - name: Generate six AI images using Cloudflare FLUX
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
 
@@ -42,15 +43,16 @@ jobs:
           script_file = "final_script.md"
           output_dir = "ai_visuals"
 
-          api_key = os.environ.get("GEMINI_API_KEY")
-
-          if not api_key:
-              raise SystemExit(
-                  "ERROR: GEMINI_API_KEY GitHub Secret is missing."
-              )
-
           if not os.path.exists(script_file):
               raise SystemExit("ERROR: final_script.md not found.")
+
+          api_token = os.environ.get("CLOUDFLARE_API_TOKEN")
+          account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+
+          if not api_token or not account_id:
+              raise SystemExit(
+                  "ERROR: Cloudflare GitHub Secrets are missing."
+              )
 
           with open(script_file, "r", encoding="utf-8") as f:
               script = f.read()
@@ -68,15 +70,15 @@ jobs:
 
           os.makedirs(output_dir, exist_ok=True)
 
-          model = "gemini-3.1-flash-image"
+          model = "@cf/black-forest-labs/flux-1-schnell"
 
           api_url = (
-              f"https://generativelanguage.googleapis.com/v1beta/"
-              f"models/{model}:generateContent"
+              f"https://api.cloudflare.com/client/v4/accounts/"
+              f"{account_id}/ai/run/{model}"
           )
 
           headers = {
-              "x-goog-api-key": api_key,
+              "Authorization": f"Bearer {api_token}",
               "Content-Type": "application/json"
           }
 
@@ -87,44 +89,28 @@ jobs:
                   f"scene_{index:02d}.jpg"
               )
 
-              print(f"\nGenerating Gemini image for Scene {index}...")
+              print(f"\nGenerating Cloudflare FLUX image for Scene {index}...")
 
               full_prompt = f"""
-          Generate exactly ONE original, high-quality, photorealistic
-          cinematic documentary image for an Indian history Reel.
+          Create one highly detailed, photorealistic cinematic documentary
+          image for an Indian history video.
 
-          Scene visual direction:
+          Scene direction:
           {prompt}
 
-          Image requirements:
-          - Vertical portrait composition, 9:16 aspect ratio.
-          - Realistic documentary photography style.
-          - Cinematic natural lighting and detailed environment.
-          - Accurate architecture, clothing and historical setting.
-          - Strong visual composition suitable for a mobile Reel.
-          - No captions, no subtitles, no watermarks.
-          - No logos or unwanted text.
-          - Do not create a collage or multiple panels.
-          - Generate one complete image only.
+          Visual requirements:
+          - Vertical 9:16 portrait composition.
+          - Realistic documentary photography.
+          - Cinematic lighting and natural colours.
+          - Historically appropriate architecture, clothing and setting.
+          - Accurate visual details; avoid fictional modern objects.
+          - Strong foreground and background composition.
+          - One single complete scene, not a collage.
+          - No text, captions, subtitles, logos or watermarks.
           """
 
               payload = {
-                  "contents": [
-                      {
-                          "parts": [
-                              {
-                                  "text": full_prompt
-                              }
-                          ]
-                      }
-                  ],
-                  "generationConfig": {
-                      "responseModalities": ["TEXT", "IMAGE"],
-                      "imageConfig": {
-                          "aspectRatio": "9:16",
-                          "imageSize": "1K"
-                      }
-                  }
+                  "prompt": full_prompt
               }
 
               try:
@@ -134,65 +120,36 @@ jobs:
                       json=payload,
                       timeout=300
                   )
-
               except requests.RequestException as error:
                   raise SystemExit(
-                      f"ERROR: Gemini request failed for Scene {index}: {error}"
+                      f"ERROR: Cloudflare request failed for Scene {index}: {error}"
                   )
 
               if response.status_code != 200:
-                  print("Gemini API error:")
                   print(response.text[:3000])
-
                   raise SystemExit(
-                      f"ERROR: Gemini image generation failed for Scene {index}."
+                      f"ERROR: Cloudflare image generation failed for Scene {index}."
                   )
 
               try:
                   result = response.json()
               except ValueError:
                   raise SystemExit(
-                      f"ERROR: Invalid Gemini JSON response for Scene {index}."
+                      f"ERROR: Invalid JSON response for Scene {index}."
                   )
 
-              candidates = result.get("candidates", [])
-
-              if not candidates:
+              if not result.get("success"):
                   print(result)
                   raise SystemExit(
-                      f"ERROR: Gemini returned no candidates for Scene {index}."
+                      f"ERROR: Cloudflare did not generate Scene {index}."
                   )
 
-              parts = (
-                  candidates[0]
-                  .get("content", {})
-                  .get("parts", [])
-              )
-
-              image_data = None
-              mime_type = None
-
-              for part in parts:
-                  inline_data = (
-                      part.get("inlineData")
-                      or part.get("inline_data")
-                  )
-
-                  if inline_data and inline_data.get("data"):
-                      image_data = inline_data["data"]
-                      mime_type = inline_data.get(
-                          "mimeType",
-                          inline_data.get("mime_type", "")
-                      )
-                      break
+              image_data = result.get("result", {}).get("image")
 
               if not image_data:
-                  print("Gemini response did not contain an image.")
-                  print("Finish reason:", candidates[0].get("finishReason"))
-                  print("Response:", str(result)[:2000])
-
+                  print(result)
                   raise SystemExit(
-                      f"ERROR: No generated image received for Scene {index}."
+                      f"ERROR: No image data received for Scene {index}."
                   )
 
               try:
@@ -222,20 +179,16 @@ jobs:
                       if check.size != (1080, 1920):
                           raise ValueError("Incorrect image dimensions.")
 
-                  print(
-                      f"Scene {index}: Gemini image saved successfully."
-                  )
-                  print("Image format:", mime_type or "Unknown")
+                  print(f"Scene {index}: Image saved successfully.")
 
               except Exception as error:
                   raise SystemExit(
                       f"ERROR: Could not process Scene {index}: {error}"
                   )
 
-          print("\nChecking all six Gemini images...")
+          print("\nChecking all six AI images...")
 
           for index in range(1, 7):
-
               path = os.path.join(
                   output_dir,
                   f"scene_{index:02d}.jpg"
@@ -253,10 +206,10 @@ jobs:
                           f"ERROR: Incorrect dimensions for {path}"
                       )
 
-          print("\nSUCCESS: All six Gemini images are ready.")
+          print("\nSUCCESS: All six Cloudflare images are ready.")
           PY
 
-      - name: Save Gemini images to GitHub
+      - name: Save AI images to GitHub
         run: |
           set -euo pipefail
 
@@ -268,6 +221,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No image changes detected."
           else
-            git commit -m "Generate six Untold India Gemini images"
+            git commit -m "Generate six Untold India Cloudflare images"
             git push
           fi
